@@ -8,7 +8,7 @@ import {
   ScienceSubject,
   TrashedEquipmentItem,
   VerificationStatus,
-} from './domain/types';
+} from './nghiep-vu/kieu-du-lieu';
 import {
   equipmentRepository,
   kitRepository,
@@ -21,47 +21,52 @@ import {
   savePersistedTrashBinItems,
   isAssetInCatalogTrash,
   isInitialInstanceSuppressedByTrash,
-} from './repositories/CatalogRepository';
-import { isOpticArchetype } from './three-runtime/LaserOptics3D';
+} from './kho-luu-tru/kho-danh-muc';
+import { isOpticArchetype } from './phong-lab-3d/quang-hoc-laser-3d';
 import {
   TopNavBar,
   NavSectionId,
   UserRoleMode,
   StudentScreenId,
   HeaderProgressStep,
-} from './components/navigation/TopNavBar';
+} from './giao-dien/dieu-huong/thanh-dieu-huong-tren';
 import {
   AssetExplorerPanel,
   ExplorerTabId,
-} from './components/panels/AssetExplorerPanel';
-import { SceneHierarchyPanel } from './components/panels/SceneHierarchyPanel';
-import { InspectorPanel } from './components/panels/InspectorPanel';
-import { BottomWorkspaceTray } from './components/panels/BottomWorkspaceTray';
+} from './giao-dien/bang-dieu-khien/bang-kham-pha-tai-san';
+import { SceneHierarchyPanel } from './giao-dien/bang-dieu-khien/bang-phan-cap-canh';
+import { InspectorPanel } from './giao-dien/bang-dieu-khien/kiem-tra';
+import { BottomWorkspaceTray } from './giao-dien/bang-dieu-khien/khay-khong-gian-lam-viec-duoi';
 import {
   LabViewport3D,
   PhysicalDockTargetSlot,
   QuickLabActionType,
   TransformToolMode,
   ViewportDisplayMode,
-} from './three-runtime/LabViewport3D';
+} from './phong-lab-3d/khung-nhin-phong-lab-3d';
 import {
   isDcWireCatalogAsset,
-} from './domain/dcCircuitSolverEngine';
-import { findDippedStripInVessel } from './domain/stripDocking';
-import { computePascalSimulationMetrics } from './three-runtime/ProceduralLabModels';
+} from './nghiep-vu/dong-co-giai-mach-dien';
+import { findDippedStripInVessel } from './nghiep-vu/ghep-mau-giay-thu';
+import { computePascalSimulationMetrics } from './phong-lab-3d/mo-hinh-dung-cu-3d';
 import {
   emptyBenchScene,
   isListableCatalogAsset,
   resolveSpawnPosition,
-} from './three-runtime/benchDropUtils';
-import { computeCopperReactionInfo } from './three-runtime/ChemicalLabModels3D';
-import { resolveCompletedReactionVessel } from './three-runtime/completedReactionVessel';
-import { MIC_YOKE_LOCAL_Y_M } from './three-runtime/AcousticLab3D';
+} from './phong-lab-3d/tien-ich-tha-len-ban';
+import { computeCopperReactionInfo } from './phong-lab-3d/mo-hinh-hoa-chat-3d';
+import {
+  SKELETON_POSITION_Y_M,
+  clampSkeletonFloorPosition,
+  computeSkeletonDefaultPosition,
+} from './phong-lab-3d/xuong-nguoi/du-lieu';
+import { resolveCompletedReactionVessel } from './phong-lab-3d/binh-phan-ung-hoan-thanh';
+import { MIC_YOKE_LOCAL_Y_M } from './phong-lab-3d/phong-lab-am-thanh-3d';
 import {
   getStandSlotLocalOffsetM,
   parseDynStandSlotIndex,
-} from './three-runtime/DynamometerStb3D';
-import { generateRandomMysteryMassG } from './three-runtime/RobervalBalance3D';
+} from './phong-lab-3d/luc-ke-stb-3d';
+import { generateRandomMysteryMassG } from './phong-lab-3d/can-roberval-3d';
 import {
   HOACHAT_BY_ARCHETYPE,
   HOACHAT_BY_ID,
@@ -69,7 +74,7 @@ import {
   isHoachatBottleArchetype,
   isHoachatLiquidArchetype,
   isHoachatSolidArchetype,
-} from './three-runtime/hoachat/hoachatData';
+} from './phong-lab-3d/hoa-chat/du-lieu';
 import {
   LIQUID_REACTIONS,
   NO_REACTION_MESSAGE,
@@ -80,20 +85,20 @@ import {
   type TubeLiquidId,
   type TubeReactionId,
   type TubeSolidId,
-} from './three-runtime/hoachat/reactionSimulator';
+} from './phong-lab-3d/hoa-chat/bo-mo-phong-phan-ung';
 import {
   measurePipetteLiquid,
   measureSolutionPh,
   pourEquivalents,
-} from './three-runtime/phPaper/phPaperEngine';
-import { PH_PAPER_STRIP_COUNT } from './three-runtime/PhPaper3D';
+} from './phong-lab-3d/giay-ph/dong-co';
+import { PH_PAPER_STRIP_COUNT } from './phong-lab-3d/3d-giay-ph';
 import {
   litmusColorForPh,
   solveStoichiometry,
   vesselStoichFromState,
   type LitmusKind,
   type StoichInputAmount,
-} from './three-runtime/hoachat/stoichiometry';
+} from './phong-lab-3d/hoa-chat/dinh-luong';
 import {
   effectiveLiquidForReaction,
   feClProducts,
@@ -111,37 +116,37 @@ import {
   solidSpecFor,
   subtractDissolvedMmol,
   type VesselCompositionLike,
-} from './three-runtime/hoachat/productReuse';
-import { LITMUS_STRIP_COUNT } from './three-runtime/Litmus3D';
+} from './phong-lab-3d/hoa-chat/san-pham-tai-su-dung';
+import { LITMUS_STRIP_COUNT } from './phong-lab-3d/giay-quy-3d';
 import {
   NA_CL_REACTION,
   massDangerLevel,
-} from './three-runtime/naCl/naClEngine';
+} from './phong-lab-3d/natri-clo/dong-co';
 import {
   feClInstancePatchFromState,
   feClReduce,
   feClStateFromInstance,
-} from './three-runtime/feCl/feClEngine';
+} from './phong-lab-3d/sat-clo/dong-co';
 import {
   naH2OInstancePatchFromState,
   naH2OReduce,
   naH2OStateFromInstance,
-} from './three-runtime/naH2O/naH2OEngine';
+} from './phong-lab-3d/natri-nuoc/dong-co';
 import {
   alO2InstancePatchFromState,
   alO2Reduce,
   alO2StateFromInstance,
-} from './three-runtime/alO2/alO2Engine';
+} from './phong-lab-3d/nhom-oxy/dong-co';
 import {
   pO2InstancePatchFromState,
   pO2Reduce,
   pO2StateFromInstance,
-} from './three-runtime/pO2/pO2Engine';
+} from './phong-lab-3d/photpho-oxy/dong-co';
 import {
   ASSUMED_DEFAULTS as MOMENLUC_ASSUMED_DEFAULTS,
   DEFAULT_VISUAL_LAYERS as MOMENLUC_DEFAULT_VISUAL_LAYERS,
   createInitialMomentWeights,
-} from './three-runtime/momenluc/momenlucSpec';
+} from './phong-lab-3d/mo-men-luc/dac-ta';
 
 function computeVesselChemReaction(
   solidType: TubeSolidId | undefined,
@@ -170,46 +175,47 @@ function getSourceLiquidSubstanceForArch(
   if (arch === 'chemical-bottle-h2so4') return 'h2so4';
   return fallback ?? 'water';
 }
-import { GovernanceOverviewModal } from './components/modals/GovernanceOverviewModal';
+import { GovernanceOverviewModal } from './giao-dien/hop-thoai/tong-quan-quan-tri';
 import {
   StudentHomeDashboardView,
   StudentPersonalProjectsView,
   PersonalLabProject,
   DEFAULT_PERSONAL_LAB_PROJECTS,
   formatExactSaveDateTime,
-} from './components/student/StudentHomeView';
-import { ScienceInLifeHubView } from './components/student/ScienceInLifeHubView';
+} from './giao-dien/hoc-sinh/khung-nhin-trang-chu-hoc-sinh';
+import { ScienceInLifeHubView } from './giao-dien/hoc-sinh/khung-nhin-trung-tam-khoa-hoc-trong-doi-song';
 import {
   ScienceInLifeProject,
   DEFAULT_SCIENCE_IN_LIFE_PROJECTS,
   SCIENCE_IN_LIFE_STORAGE_KEY,
   SCIENCE_IN_LIFE_DELETED_DEFAULTS_KEY,
   mergeBuiltInScienceInLifeProjects,
-} from './services/scienceInLifeValidator';
-import { StudentEquipmentSidebar } from './components/student/StudentEquipmentSidebar';
-import { StudentGuidedStepNumber } from './components/student/StudentGuidedStepPanel';
-import { StudentBottomPanelsRow } from './components/student/StudentBottomPanelsRow';
+} from './dich-vu/kiem-tra-khoa-hoc-doi-song';
+import { StudentEquipmentSidebar } from './giao-dien/hoc-sinh/thanh-ben-thiet-bi-hoc-sinh';
+import { StudentGuidedStepNumber } from './giao-dien/hoc-sinh/bang-buoc-co-huong-dan-hoc-sinh';
+import { StudentBottomPanelsRow } from './giao-dien/hoc-sinh/hang-bang-duoi-hoc-sinh';
 import {
   StudentKitsView,
   StudentHelpModal,
   StudentVideoGuideModal,
   StudentEquipmentDetailModal,
-} from './components/student/StudentModalsAndSubViews';
-import { StudentAiEquipmentDesignerView } from './components/student/StudentAiEquipmentDesignerView';
-import { HtmlModuleImporterModal } from './components/modals/HtmlModuleImporterModal';
+} from './giao-dien/hoc-sinh/hop-thoai-va-man-hinh-phu-hoc-sinh';
+import { StudentAiEquipmentDesignerView } from './giao-dien/hoc-sinh/khung-nhin-bo-thiet-ke-dung-cu-ai-hoc-sinh';
+import { HtmlModuleImporterModal } from './giao-dien/hop-thoai/bo-nhap-mo-dun-html';
 import {
   EquipmentPreviewPanel,
   EquipmentRealPhotoUpdaterModal,
-} from './components/common/EquipmentPreviewPanel';
-import { equipmentImagePreviewController } from './three-runtime/EquipmentImagePreviewController';
-import { htmlEquipmentModuleRegistry } from './three-runtime/HtmlEquipmentModuleRegistry';
-import { openLabAssetLoader } from './three-runtime/AssetLoader';
-import { labSoundEngine } from './three-runtime/LabSoundEngine';
-import { exportProjectToPptx } from './services/projectPptxExporter';
-import { EquipmentThumbnailSvg } from './components/common/EquipmentThumbnailSvg';
-import { NeuralDeviceNetworkModal } from './components/modals/NeuralDeviceNetworkModal';
-import { TrashBinModal } from './components/modals/TrashBinModal';
-import { neuralConnectionEngine } from './domain/neuralConnectionEngine';
+} from './giao-dien/chung/bang-xem-truoc-thiet-bi';
+import { equipmentImagePreviewController } from './phong-lab-3d/bo-dieu-khien-xem-truoc-anh-dung-cu';
+import { htmlEquipmentModuleRegistry } from './phong-lab-3d/so-dang-ky-mo-dun-dung-cu';
+import { openLabAssetLoader } from './phong-lab-3d/bo-nap-tai-san-3d';
+import { labSoundEngine } from './phong-lab-3d/dong-co-am-thanh-phong-lab';
+import { exportProjectToPptx } from './dich-vu/xuat-bao-cao-ppt';
+import { exportProjectToHtml } from './dich-vu/xuat-bao-cao-html';
+import { EquipmentThumbnailSvg } from './giao-dien/chung/anh-thu-nho-thiet-bi-svg';
+import { NeuralDeviceNetworkModal } from './giao-dien/hop-thoai/mang-thiet-bi-no-ron';
+import { TrashBinModal } from './giao-dien/hop-thoai/thung-rac';
+import { neuralConnectionEngine } from './nghiep-vu/dong-co-ket-noi-no-ron';
 import {
   ChevronRight,
   Save,
@@ -777,7 +783,7 @@ export default function App() {
     }
   }, [deletedCatalogAssetIds]);
 
-  // Đồng bộ 2 chiều danh sách thiết bị đã xóa vĩnh viễn với máy chủ (lưu vào src/data/permanentlyDeletedAssets.json)
+  // Đồng bộ 2 chiều danh sách thiết bị đã xóa vĩnh viễn với máy chủ (lưu vào src/du-lieu/permanentlyDeletedAssets.json)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let cancelled = false;
@@ -837,7 +843,7 @@ export default function App() {
   );
   const [showTrashBinModal, setShowTrashBinModal] = useState<boolean>(false);
 
-  // Đồng bộ 2 chiều Thùng rác với máy chủ (src/data/trashedEquipment.json)
+  // Đồng bộ 2 chiều Thùng rác với máy chủ (src/du-lieu/trashedEquipment.json)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let cancelled = false;
@@ -1390,6 +1396,7 @@ export default function App() {
       customPosM?: [number, number, number],
       directAssetOverride?: AssetDefinition,
       initialStatePatch?: Partial<SceneInstance['instanceState']>,
+      options?: { suppressDuplicateNotice?: boolean },
     ) => {
       const asset =
         directAssetOverride ??
@@ -1403,6 +1410,15 @@ export default function App() {
         notify(`Không tìm thấy dụng cụ "${assetId}" — không đặt được lên bàn.`, 'error');
         return;
       }
+
+      // Cảnh báo đặt trùng: món đã có trên bàn thì báo rõ bằng tiếng Việt
+      // (vẫn đặt thêm, không chặn) — trước đây bấm "Đặt lên bàn" lần 2
+      // lặng lẽ tạo thêm bản sao "(#2)" khiến người dùng tưởng món đầu
+      // bị mất. Chỉ các đường đặt tự động của hệ thống mới tắt cảnh báo
+      // (suppressDuplicateNotice) vì chúng cố tình tạo thêm instance.
+      const duplicateCount = scene.instances.filter(
+        (i) => i.assetId === asset.assetId,
+      ).length;
 
       // Đợt bỏ panel mạch điện 2026-12-04 — Dây điện là món trong danh mục
       // nhưng KHÔNG tạo instance: dây là vật 3D rời do LabViewport3D quản
@@ -1455,9 +1471,21 @@ export default function App() {
             rawPosX = Number((0.02 + existingOpticsCount * 0.16).toFixed(3));
             rawPosZ = 0;
           }
+        } else if (!customPosM && archSpawn === 'skeleton') {
+          // Bộ xương người: mặc định bên phải phòng, sát góc tường
+          // sau-phải, cách vách phải ~35 cm, mặt hướng về phía trước.
+          const def = computeSkeletonDefaultPosition();
+          rawPosX = def.x;
+          rawPosZ = def.z;
         }
-        const posX = Math.max(-1.65, Math.min(1.65, rawPosX));
-        const posZ = Math.max(-0.675, Math.min(0.675, rawPosZ));
+        const posX =
+          archSpawn === 'skeleton'
+            ? rawPosX
+            : Math.max(-1.65, Math.min(1.65, rawPosX));
+        const posZ =
+          archSpawn === 'skeleton'
+            ? rawPosZ
+            : Math.max(-0.675, Math.min(0.675, rawPosZ));
 
         // Kéo-thả món đã có trên bàn: nếu vị trí thả trùng đúng chỗ
         // instance cùng loại đang đứng (đặc biệt khi raycast trượt → rơi
@@ -1467,7 +1495,13 @@ export default function App() {
         // (customPosM); đặt bằng nút vẫn dùng vị trí xoắn ốc tự động.
         let finalPosX = posX;
         let finalPosZ = posZ;
-        if (customPosM) {
+        if (customPosM && archSpawn === 'skeleton') {
+          // Kéo-thả bộ xương: kẹp vị trí trên sàn (không lên bàn/kệ,
+          // không xuyên tường, không đè ổ điện âm sàn).
+          const clamped = clampSkeletonFloorPosition(posX, posZ);
+          finalPosX = clamped.x;
+          finalPosZ = clamped.z;
+        } else if (customPosM) {
           const occupiedSameAsset = prev.instances
             .filter((i) => i.visible && i.assetId === asset.assetId)
             .map(
@@ -1496,9 +1530,14 @@ export default function App() {
             existingCount === 0
               ? asset.name.vi
               : `${asset.name.vi} (#${existingCount + 1})`,
-          parentZone: 'bench-main',
+          parentZone:
+            archSpawn === 'skeleton' ? 'room-floor' : 'bench-main',
           transform: {
-            positionM: [finalPosX, 0, finalPosZ],
+            positionM: [
+              finalPosX,
+              archSpawn === 'skeleton' ? SKELETON_POSITION_Y_M : 0,
+              finalPosZ,
+            ],
             rotationRad: [0, 0, 0],
             displayScale: [1, 1, 1],
           },
@@ -1547,7 +1586,7 @@ export default function App() {
               galvanometerDeflection: 0.6,
               multimeterMode: 'V',
               multimeterValue: 12.0,
-              magnification: 40,
+              magnification: arch === 'optical-microscope' ? 4 : 40,
               temperatureC:
                 arch === 'ice-cubes-tray'
                   ? -5.0
@@ -1694,6 +1733,9 @@ export default function App() {
                     litmusSourceBookletId: null,
                   }
                 : {}),
+              // Bộ xương người: góc xoay ban đầu của xương quanh trục đứng
+              // (mặt hướng về phía trước, yaw = 0).
+              ...(arch === 'skeleton' ? { skeletonYawRad: 0 } : {}),
               // Thí nghiệm Natri + Clo: bình khí clo ban đầu đậy nút bần,
               // chưa làm bước nào; lọ natri đậy kín nắp, chưa chọn mẩu.
               ...(arch === 'chlorine-flask-erlenmeyer'
@@ -1859,12 +1901,19 @@ export default function App() {
         asset.materialCategory === 'borosilicate-glass' ? 'glass-clink' : 'wood-place',
         { intensity: 0.9 },
       );
-      notify(
-        `Đã đặt "${asset.name.vi}" kèm Bảng điều khiển tương tác vào bàn thí nghiệm 3D.`,
-        'success',
-      );
+      if (duplicateCount > 0 && !options?.suppressDuplicateNotice) {
+        notify(
+          `Bàn đã có "${asset.name.vi}" rồi — vừa đặt thêm một cái nữa (tổng ${duplicateCount + 1} cái).`,
+          'warning',
+        );
+      } else {
+        notify(
+          `Đã đặt "${asset.name.vi}" kèm Bảng điều khiển tương tác vào bàn thí nghiệm 3D.`,
+          'success',
+        );
+      }
     },
-    [assetsMap, notify],
+    [assetsMap, notify, scene.instances],
   );
 
   // Giấy chỉ thị pH vạn năng: xé 1 mẩu giấy từ tập giấy — tạo instance
@@ -1907,6 +1956,7 @@ export default function App() {
           phBleaching: false,
           phSourceBookletId: bookletInstanceId,
         },
+        { suppressDuplicateNotice: true },
       );
       // Trừ số giấy còn lại trong tập (dùng setScene trực tiếp để tránh
       // phụ thuộc vào handleUpdateInstanceState định nghĩa sau).
@@ -1977,6 +2027,7 @@ export default function App() {
           litmusBleaching: false,
           litmusSourceBookletId: bookletInstanceId,
         },
+        { suppressDuplicateNotice: true },
       );
       // Trừ số quỳ còn lại trong tập (dùng setScene trực tiếp để tránh
       // phụ thuộc vào handleUpdateInstanceState định nghĩa sau).
@@ -2026,6 +2077,8 @@ export default function App() {
           Number(Math.max(-0.675, Math.min(0.675, nz + offsetZ)).toFixed(3)),
         ],
         undefined,
+        undefined,
+        { suppressDuplicateNotice: true },
       );
       notify(
         `🧰 Đã đặt ${asset?.name.vi ?? assetId} cạnh ${near.assetId === 'OL3D-EQP-CHM-NA' ? 'lọ natri' : 'bình khí clo'}.`,
@@ -2042,7 +2095,9 @@ export default function App() {
       assetIds.forEach((id, i) => {
         const offsetX = Number((-0.35 + (i % 5) * 0.17).toFixed(3));
         const offsetZ = Number((0.12 + Math.floor(i / 5) * 0.12).toFixed(3));
-        handleAddAssetToScene(id, [offsetX, 0, offsetZ]);
+        handleAddAssetToScene(id, [offsetX, 0, offsetZ], undefined, undefined, {
+          suppressDuplicateNotice: true,
+        });
       });
       notify(`Đã thêm ${assetIds.length} thiết bị vào bàn thí nghiệm.`, 'success');
     },
@@ -2062,7 +2117,9 @@ export default function App() {
     missing.forEach((id, idx) => {
       const offsetX = Number((-0.32 + (idx % 4) * 0.22).toFixed(3));
       const offsetZ = Number((0.08 + Math.floor(idx / 4) * 0.14).toFixed(3));
-      handleAddAssetToScene(id, [offsetX, 0, offsetZ]);
+      handleAddAssetToScene(id, [offsetX, 0, offsetZ], undefined, undefined, {
+        suppressDuplicateNotice: true,
+      });
     });
     notify(`Đã đặt bổ sung ${missing.length} dụng cụ còn thiếu lên bàn.`, 'success');
   }, [activeExperiment, presentAssetIdsSet, handleAddAssetToScene, notify]);
@@ -2144,7 +2201,7 @@ export default function App() {
             galvanometerDeflection: 0.6,
             multimeterMode: 'V',
             multimeterValue: 12.0,
-            magnification: 40,
+            magnification: kArch === 'optical-microscope' ? 4 : 40,
             isHeating: true,
             weightsPiston1: 0,
             weightsPiston2: 0,
@@ -4205,6 +4262,29 @@ export default function App() {
         ? (draggedInst.instanceState.spoonSolidMassG ?? 5.0)
         : 0;
 
+      // Kẹp gắp — Smart Pickup & Release (đặc tả Tran 2026-12-05): kẹp
+      // múc hạt kẽm từ lọ Zn (mỗi lần 5,0 g như muỗng) và thả hạt kẽm
+      // vào cốc/bình nhận (chạy đúng phản ứng ống nghiệm như muỗng thả).
+      const isTongsScoopDock =
+        slot === 'tongs-grab-zinc' &&
+        draggedArch === 'metal-tongs' &&
+        Boolean(targetInst) &&
+        targetArch === 'chemical-bottle-zn' &&
+        Boolean(targetInst?.instanceState.capOpen);
+      const tongsScoopTransferG =
+        isTongsScoopDock && jarAvailSolidG > 0.2
+          ? Math.min(5.0, jarAvailSolidG)
+          : 0;
+      const isTongsDropDock =
+        slot === 'tongs-drop-solid' &&
+        draggedArch === 'metal-tongs' &&
+        Boolean(targetInst) &&
+        draggedInst.instanceState.tongsHeldKind === 'zinc' &&
+        (draggedInst.instanceState.tongsHeldSolidMassG ?? 0) > 0.05;
+      const tongsDropMassG = isTongsDropDock
+        ? (draggedInst.instanceState.tongsHeldSolidMassG ?? 5.0)
+        : 0;
+
       // Calculate automatic water dispensing when docking a vessel with the Water Dispenser ('dispenser-outlet')
       const isDraggingDispenser = draggedArch === 'water-dispenser';
       const dispenserPeer =
@@ -4301,9 +4381,46 @@ export default function App() {
         slot === 'litmus-strip-dip' &&
         (draggedArch === 'litmus-paper-strip-blue' ||
           draggedArch === 'litmus-paper-strip-red');
+      // Kẹp gắp — Smart Pickup & Release: mẩu giấy pH/quỳ đang được kẹp
+      // giữ (mẩu thật ẩn khỏi bàn, hiện ở đầu kẹp) và phép nhúng khi kẹp
+      // thả mẩu giấy vào bình có dung dịch (đo pH như nhúng tay).
+      const heldStripInst =
+        draggedArch === 'metal-tongs' &&
+        draggedInst.instanceState.tongsHeldKind === 'ph-strip' &&
+        draggedInst.instanceState.tongsHeldInstanceId
+          ? scene.instances.find(
+              (i) =>
+                i.instanceId ===
+                draggedInst.instanceState.tongsHeldInstanceId,
+            )
+          : undefined;
+      const heldStripArch = heldStripInst
+        ? assetsMap.get(heldStripInst.assetId)?.geometry.proceduralArchetype
+        : undefined;
+      const isTongsStripDip =
+        slot === 'tongs-drop-strip' &&
+        heldStripInst !== undefined &&
+        targetInst != null &&
+        (targetInst.instanceState.baseLiquidLevelMl ??
+          targetInst.instanceState.liquidLevelMl ??
+          0) > 0.5;
+      const isTongsLitmusStripDip =
+        isTongsStripDip &&
+        (heldStripArch === 'litmus-paper-strip-blue' ||
+          heldStripArch === 'litmus-paper-strip-red');
+      // Kẹp đặt mẩu giấy xuống (bàn / mặt kính đồng hồ): mẩu hiện lại
+      // tại vị trí kẹp, vẫn dùng được tiếp.
+      const isTongsStripPutdown =
+        draggedArch === 'metal-tongs' &&
+        draggedInst.instanceState.tongsHeldKind === 'ph-strip' &&
+        heldStripInst !== undefined &&
+        (slot === 'tongs-putdown-strip' ||
+          slot === 'bench' ||
+          slot === 'side-shelf');
       const phDipMeasurement =
         ((slot === 'ph-strip-dip' && draggedArch === 'ph-paper-strip') ||
-          isLitmusStripDip) &&
+          isLitmusStripDip ||
+          isTongsStripDip) &&
         targetInst &&
         (targetInst.instanceState.baseLiquidLevelMl ??
           targetInst.instanceState.liquidLevelMl ??
@@ -4334,11 +4451,13 @@ export default function App() {
             })()
           : null;
       // Giấy quỳ tím — Cách 1: màu quỳ theo pH vừa đo (azolitmin).
+      // Kẹp nhúng mẩu quỳ đang cầm: loại quỳ đọc từ mẩu đang giữ.
       const litmusDipMeasurement =
-        isLitmusStripDip && phDipMeasurement
+        (isLitmusStripDip || isTongsLitmusStripDip) && phDipMeasurement
           ? litmusColorForPh(
               phDipMeasurement.ph,
-              (draggedArch === 'litmus-paper-strip-red'
+              (heldStripArch === 'litmus-paper-strip-red' ||
+              draggedArch === 'litmus-paper-strip-red'
                 ? 'red'
                 : 'blue') as LitmusKind,
               phDipMeasurement.bleaching,
@@ -4623,6 +4742,36 @@ export default function App() {
                     spoonSolidMassG: 0,
                   }
                 : {}),
+              // Kẹp gắp — múc hạt kẽm từ lọ Zn: kẹp giữ hạt kẽm (5,0 g).
+              ...(isTongsScoopDock && tongsScoopTransferG > 0
+                ? {
+                    tongsHeldKind: 'zinc' as const,
+                    tongsHeldSolidMassG: Number(tongsScoopTransferG.toFixed(1)),
+                  }
+                : {}),
+              // Kẹp gắp — thả hạt kẽm vào bình: kẹp nhả ra trống.
+              ...(isTongsDropDock
+                ? {
+                    tongsHeldKind: 'none' as const,
+                    tongsHeldSolidMassG: 0,
+                  }
+                : {}),
+              // Kẹp gắp — gắp mẩu giấy trên bàn: kẹp giữ mẩu (mẩu thật
+              // ẩn khỏi bàn, hiện ở đầu kẹp).
+              ...(slot === 'tongs-grab-phstrip' && targetInst
+                ? {
+                    tongsHeldKind: 'ph-strip' as const,
+                    tongsHeldInstanceId: targetInst.instanceId,
+                  }
+                : {}),
+              // Kẹp gắp — thả mẩu giấy (nhúng vào bình / đặt xuống bàn):
+              // kẹp nhả ra trống.
+              ...(isTongsStripDip || isTongsStripPutdown
+                ? {
+                    tongsHeldKind: 'none' as const,
+                    tongsHeldInstanceId: null,
+                  }
+                : {}),
               // Rót dung dịch ra khỏi bình: số mol trong bình nguồn giảm
               // theo tỉ lệ thể tích còn lại (để đo pH sau này vẫn đúng).
               // TÁI SỬ DỤNG: chất tan cũng vơi theo đúng tỉ lệ.
@@ -4764,6 +4913,11 @@ export default function App() {
                 slot === 'tongs-grab-strip' ||
                 slot === 'spoon-scoop' ||
                 slot === 'spoon-drop' ||
+                slot === 'tongs-grab-zinc' ||
+                slot === 'tongs-drop-solid' ||
+                slot === 'tongs-grab-phstrip' ||
+                slot === 'tongs-drop-strip' ||
+                slot === 'tongs-putdown-strip' ||
                 slot === 'bench' ||
                 slot === 'side-shelf' ||
                 isIceTransferDock ||
@@ -4775,6 +4929,11 @@ export default function App() {
                 slot === 'tongs-grab-strip' ||
                 slot === 'spoon-scoop' ||
                 slot === 'spoon-drop' ||
+                slot === 'tongs-grab-zinc' ||
+                slot === 'tongs-drop-solid' ||
+                slot === 'tongs-grab-phstrip' ||
+                slot === 'tongs-drop-strip' ||
+                slot === 'tongs-putdown-strip' ||
                 slot === 'side-shelf' ||
                 isIceTransferDock ||
                 isPascalWeightDock
@@ -4891,17 +5050,21 @@ export default function App() {
           };
         }
 
-        // Spoon scoops solid from open jar
+        // Spoon scoops solid from open jar (kẹp gắp múc hạt kẽm cũng
+        // trừ đúng 5,0 g như muỗng).
         if (
-          isSpoonScoopDock &&
+          (isSpoonScoopDock || isTongsScoopDock) &&
           inst.instanceId === targetInstanceId &&
-          spoonScoopTransferG > 0
+          (spoonScoopTransferG > 0 || tongsScoopTransferG > 0)
         ) {
+          const transferG = isSpoonScoopDock
+            ? spoonScoopTransferG
+            : tongsScoopTransferG;
           return {
             ...inst,
             instanceState: {
               ...inst.instanceState,
-              solidMassG: Number(Math.max(0, jarAvailSolidG - spoonScoopTransferG).toFixed(1)),
+              solidMassG: Number(Math.max(0, jarAvailSolidG - transferG).toFixed(1)),
             },
           };
         }
@@ -4947,6 +5110,19 @@ export default function App() {
               },
             };
           }
+        }
+
+        // Kẹp gắp thả hạt kẽm dùng chung khối này (chỉ mang Zn, 5,0 g).
+        if (
+          (isSpoonDropDock || isTongsDropDock) &&
+          inst.instanceId === targetInstanceId
+        ) {
+          const dropSolidType: TubeSolidId = isSpoonDropDock
+            ? spoonDropSolidType
+            : 'zn';
+          const dropMassG = isSpoonDropDock
+            ? spoonDropMassG
+            : tongsDropMassG;
           const dropLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
           const dropSub = inst.instanceState.liquidSubstance;
           // TÁI SỬ DỤNG — viên NaOH rắn thả vào dung dịch HNO₃ (từ R13
@@ -4955,7 +5131,7 @@ export default function App() {
           // NaOH tan ngay (không nằm lại trong ngăn rắn); kết tủa
           // Fe(OH)₃ (nếu có) được công bố kèm khối lượng.
           if (
-            spoonDropSolidType === 'naoh' &&
+            dropSolidType === 'naoh' &&
             (dropSub === 'hno3' || dropSub === 'fecl3') &&
             dropLiquidMl > 0.5
           ) {
@@ -4966,7 +5142,7 @@ export default function App() {
               phBaseMmol: Number(
                 (
                   (inst.instanceState.phBaseMmol ?? 0) +
-                  25 * spoonDropMassG
+                  25 * dropMassG
                 ).toFixed(3),
               ),
               liquidReaction: liqRx,
@@ -4991,18 +5167,18 @@ export default function App() {
           let nextSecondType = prevSecondType;
           let nextSecondMass = prevSecondMass;
           if (prevSolidType === 'none') {
-            nextSolidType = spoonDropSolidType;
-            nextSolidMass = spoonDropMassG;
-          } else if (prevSolidType === spoonDropSolidType) {
-            nextSolidMass = Number((prevSolidMass + spoonDropMassG).toFixed(1));
+            nextSolidType = dropSolidType;
+            nextSolidMass = dropMassG;
+          } else if (prevSolidType === dropSolidType) {
+            nextSolidMass = Number((prevSolidMass + dropMassG).toFixed(1));
           } else if (prevSecondType === 'none') {
-            nextSecondType = spoonDropSolidType;
-            nextSecondMass = spoonDropMassG;
-          } else if (prevSecondType === spoonDropSolidType) {
-            nextSecondMass = Number((prevSecondMass + spoonDropMassG).toFixed(1));
+            nextSecondType = dropSolidType;
+            nextSecondMass = dropMassG;
+          } else if (prevSecondType === dropSolidType) {
+            nextSecondMass = Number((prevSecondMass + dropMassG).toFixed(1));
           } else {
-            nextSolidType = spoonDropSolidType;
-            nextSolidMass = spoonDropMassG;
+            nextSolidType = dropSolidType;
+            nextSolidMass = dropMassG;
           }
           const curLiquidMl = inst.instanceState.liquidLevelMl ?? 0;
           const curSub = inst.instanceState.liquidSubstance;
@@ -5024,12 +5200,12 @@ export default function App() {
               vesselGasReaction: nextReaction,
               // Viên NaOH rắn thả vào bình → cộng 25 mmol OH⁻ / g vào số
               // mol base để đo pH (NaOH rắn hòa tan tạo dung dịch kiềm).
-              ...(spoonDropSolidType === 'naoh'
+              ...(dropSolidType === 'naoh'
                 ? {
                     phBaseMmol: Number(
                       (
                         (inst.instanceState.phBaseMmol ?? 0) +
-                        25 * spoonDropMassG
+                        25 * dropMassG
                       ).toFixed(3),
                     ),
                   }
@@ -5055,6 +5231,101 @@ export default function App() {
                     vesselLastReactionInputs: undefined,
                   }
                 : {}),
+            },
+          };
+        }
+
+        // Kẹp gắp — mẩu giấy trên bàn: mẩu thật ẩn khỏi bàn (hiện ở đầu
+        // kẹp, đồng bộ cùng 1 frame với kẹp khép nhánh).
+        if (
+          slot === 'tongs-grab-phstrip' &&
+          inst.instanceId === targetInstanceId
+        ) {
+          return { ...inst, visible: false };
+        }
+        // Kẹp gắp — nhúng mẩu giấy đang cầm vào bình: mẩu hiện lại ở tư
+        // thế nhúng (chúc đầu vào dung dịch) + ghi kết quả đo pH/quỳ
+        // như nhúng tay (màu loang trong 0,8 giây ở viewport).
+        if (
+          isTongsStripDip &&
+          heldStripInst &&
+          inst.instanceId === heldStripInst.instanceId
+        ) {
+          const tx =
+            targetInst?.transform.positionM[0] ?? finalPositionM[0];
+          const tz =
+            targetInst?.transform.positionM[2] ?? finalPositionM[2];
+          const dstH = targetInst
+            ? (assetsMap.get(targetInst.assetId)?.geometry.boundingBoxM
+                .height ?? 0.09)
+            : 0.09;
+          return {
+            ...inst,
+            visible: true,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                tx,
+                Number((dstH + 0.012).toFixed(3)),
+                tz,
+              ] as [number, number, number],
+              rotationRad: [
+                0,
+                inst.transform.rotationRad[1] ?? 0,
+                dipTiltRadZ ?? 0,
+              ] as [number, number, number],
+            },
+            instanceState: {
+              ...inst.instanceState,
+              ...(phDipMeasurement && heldStripArch === 'ph-paper-strip'
+                ? {
+                    phStripState: 'measured' as const,
+                    phMeasuredPh: phDipMeasurement.ph,
+                    phMeasuredColorHex: phDipMeasurement.colorHex,
+                    phMeasuredAtSec: performance.now() * 0.001,
+                    phBleaching: phDipMeasurement.bleaching,
+                    phMeasuredSourceLabel: phDipMeasurement.sourceLabelVi,
+                    phMeasuredExplanation: phDipMeasurement.explanation,
+                  }
+                : {}),
+              ...(litmusDipMeasurement && phDipMeasurement
+                ? {
+                    litmusStripState: 'measured' as const,
+                    litmusMeasuredPh: phDipMeasurement.ph,
+                    litmusMeasuredColorHex: litmusDipMeasurement.colorHex,
+                    litmusMeasuredAtSec: performance.now() * 0.001,
+                    litmusBleaching:
+                      litmusDipMeasurement.state === 'bleached',
+                    litmusMeasuredSourceLabel:
+                      phDipMeasurement.sourceLabelVi,
+                    litmusMeasuredExplanation: litmusDipMeasurement.labelVi,
+                  }
+                : {}),
+            },
+          };
+        }
+        // Kẹp gắp — đặt mẩu giấy xuống bàn / mặt kính đồng hồ: mẩu hiện
+        // lại tại vị trí kẹp, vẫn dùng được tiếp.
+        if (
+          isTongsStripPutdown &&
+          heldStripInst &&
+          inst.instanceId === heldStripInst.instanceId
+        ) {
+          return {
+            ...inst,
+            visible: true,
+            transform: {
+              ...inst.transform,
+              positionM: [
+                finalPositionM[0],
+                0,
+                finalPositionM[2],
+              ] as [number, number, number],
+              rotationRad: [
+                0,
+                inst.transform.rotationRad[1] ?? 0,
+                0,
+              ] as [number, number, number],
             },
           };
         }
@@ -5637,6 +5908,80 @@ export default function App() {
           }
           }
         }
+      } else if (slot === 'tongs-grab-zinc' && isTongsScoopDock) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Kẹp đã gắp 1 hạt kẽm (5,0 g) từ lọ Zn — kéo kẹp tới cốc/ống nghiệm có acid để thả vào.`,
+          'success',
+        );
+      } else if (slot === 'tongs-drop-solid' && targetInstanceId) {
+        if (isTongsDropDock) {
+          const updatedTarget = reconciledInstances.find(
+            (i) => i.instanceId === targetInstanceId,
+          );
+          const rx = updatedTarget?.instanceState.vesselGasReaction ?? 'none';
+          labSoundEngine.play('glass-clink', { intensity: 0.8 });
+          if (rx === 'zn-hcl') {
+            notify(
+              `⚗️ Phản ứng: Zn + 2HCl → ZnCl₂ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'zn-h2so4') {
+            notify(
+              `⚗️ Phản ứng: Zn + H₂SO₄ → ZnSO₄ + H₂↑ — Quan sát bọt khí hydrogen (H₂) sủi mạnh trong ${targetAsset?.name.vi}!`,
+              'success',
+            );
+          } else if (rx === 'zn-cuso4') {
+            notify(
+              `⚗️ Phản ứng: Zn + CuSO₄ → ZnSO₄ + Cu↓ — Đồng (Cu) màu đỏ bám xuống đáy và dung dịch nhạt màu xanh!`,
+              'success',
+            );
+          } else if (rx === 'zn-br2') {
+            notify(
+              `⚗️ Phản ứng: Zn + Br₂ → ZnBr₂ — Kẽm tan dần, dung dịch bromine vàng cam nhạt dần rồi mất màu!`,
+              'success',
+            );
+          } else {
+            notify(
+              `🧪 Đã cho ${tongsDropMassG.toFixed(1)} g Kẽm (Zn) vào ${targetAsset?.name.vi}.`,
+              'success',
+            );
+          }
+        }
+      } else if (slot === 'tongs-grab-phstrip') {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Kẹp đã gắp mẩu giấy lên — kéo kẹp tới bình có dung dịch để nhúng đo pH, hoặc đặt xuống bàn.`,
+          'success',
+        );
+      } else if (
+        slot === 'tongs-drop-strip' &&
+        phDipMeasurement &&
+        litmusDipMeasurement
+      ) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🧪 Mẩu quỳ đã nhúng vào ${targetAsset?.name.vi} — ${litmusDipMeasurement.labelVi} (${phDipMeasurement.phLabel}).`,
+          'success',
+        );
+      } else if (slot === 'tongs-drop-strip' && phDipMeasurement) {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🧪 Mẩu giấy pH đã nhúng vào ${targetAsset?.name.vi} — ${phDipMeasurement.phLabel} (${phDipMeasurement.envLabelVi}). Bấm "So màu với bảng pH" để khoanh sáng ô pH đúng.`,
+          'success',
+        );
+      } else if (slot === 'tongs-drop-strip') {
+        labSoundEngine.play('glass-clink', { intensity: 0.7 });
+        notify(
+          `⚠️ ${targetAsset?.name.vi ?? 'Bình'} chưa có dung dịch để đo — rót dung dịch vào bình trước rồi mới nhúng giấy.`,
+          'warning',
+        );
+      } else if (slot === 'tongs-putdown-strip') {
+        labSoundEngine.play('dock-hover-snap', 0.9);
+        notify(
+          `🔧 Đã đặt mẩu giấy xuống — mẩu giấy vẫn dùng được tiếp, thử dung dịch khác được.`,
+          'success',
+        );
       } else if (slot === 'ph-strip-dip' && phDipMeasurement) {
         labSoundEngine.play('dock-hover-snap', 0.9);
         notify(
@@ -6681,17 +7026,20 @@ export default function App() {
       }
 
       if (
-        (action === 'microscope-10x' ||
+        (action === 'microscope-4x' ||
+          action === 'microscope-10x' ||
           action === 'microscope-40x' ||
           action === 'microscope-100x') &&
         inst
       ) {
         const mag =
-          action === 'microscope-10x'
-            ? 10
-            : action === 'microscope-40x'
-              ? 40
-              : 100;
+          action === 'microscope-4x'
+            ? 4
+            : action === 'microscope-10x'
+              ? 10
+              : action === 'microscope-40x'
+                ? 40
+                : 100;
         setScene((prev) => ({
           ...prev,
           sceneRevision: prev.sceneRevision + 1,
@@ -6709,7 +7057,7 @@ export default function App() {
         }));
         labSoundEngine.play('mechanical-click', { value: mag });
         notify(
-          `Đã xoay mâm vật kính kính hiển vi sang độ phóng đại ${mag}x để quan sát tiêu bản Nhiễm sắc thể (Bài 42 SGK KHTN 9).`,
+          `Đã xoay mâm vật kính kính hiển vi sang vật kính ${mag}× (tổng ${mag * 10}×) để quan sát tiêu bản.`,
           'success',
         );
         return;
@@ -7868,7 +8216,7 @@ export default function App() {
 
   // Reset Scene: bàn TRỐNG HOÀN TOÀN (quyết định của người dùng:
   // "khi đặt lại bàn thí nghiệm mọi thứ phải trống" — không khôi phục
-  // 7 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
+  // 8 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
   // demo scene như cũ — chỉ đổi hành vi nút Đặt lại. Các vật mặc định
   // của phòng (ổ điện âm sàn) dựng riêng trong LabViewport3D,
   // không phải instance nên vẫn giữ nguyên.
@@ -8259,6 +8607,13 @@ export default function App() {
                 labSoundEngine.play('success', { intensity: 0.75 });
                 notify(
                   `Đã xuất bản dự án "${projectTitle}" thành file PowerPoint (${fileName})!`,
+                  'success',
+                );
+              }}
+              onExportProjectHtmlSuccess={(fileName, projectTitle) => {
+                labSoundEngine.play('success', { intensity: 0.75 });
+                notify(
+                  `Đã xuất bản dự án "${projectTitle}" thành file HTML (${fileName})! Mở file bằng trình duyệt để xem 3D xoay được.`,
                   'success',
                 );
               }}
@@ -8711,6 +9066,74 @@ export default function App() {
                         <span>Xuất bản file PPT</span>
                       </button>
 
+                      {/* NÚT [🌐 Xuất bản file HTML] NGAY TRÊN BÀN THÍ NGHIỆM 3D — kèm số đo live */}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const cleanedTitle =
+                            draftProjectName.trim() ||
+                            activePersonalProject?.title ||
+                            activeExperiment?.title ||
+                            'Dự án Thí nghiệm Khoa học 3D';
+                          const exactSavedAt =
+                            lastSavedProjectTime ||
+                            formatExactSaveDateTime(new Date());
+                          const snapshotJson = JSON.stringify(scene.instances);
+
+                          const projectToExport: PersonalLabProject =
+                            activePersonalProject
+                              ? {
+                                  ...activePersonalProject,
+                                  title: cleanedTitle,
+                                  createdAt: exactSavedAt,
+                                  savedInstancesJson: snapshotJson,
+                                }
+                              : {
+                                  projectId: `my-prj-${Date.now()}`,
+                                  title: cleanedTitle,
+                                  imageUrl: '',
+                                  experimentId: scene.experimentId,
+                                  createdAt: exactSavedAt,
+                                  savedInstancesJson: snapshotJson,
+                                };
+
+                          try {
+                            const fileName = await exportProjectToHtml({
+                              project: projectToExport,
+                              instances: scene.instances,
+                              assetsMap,
+                              experiment: activeExperiment,
+                              measuredMassG,
+                              initialVolumeCm3,
+                              finalVolumeCm3,
+                              objectVolumeCm3,
+                              densityGCm3,
+                            });
+                            labSoundEngine.play('success', { intensity: 0.8 });
+                            notify(
+                              `Đã xuất bản dự án "${cleanedTitle}" thành file HTML (${fileName})!`,
+                              'success',
+                            );
+                          } catch {
+                            notify(
+                              'Không thể xuất bản file HTML. Vui lòng thử lại.',
+                              'error',
+                            );
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-2xs ${
+                          isDarkMode
+                            ? 'bg-[#13284A] hover:bg-[#1E6BFF] border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white'
+                            : 'bg-[#F0F7FF] hover:bg-[#1E6BFF] border-[#1E6BFF] text-[#09234C] hover:text-white'
+                        }`}
+                        title="Đóng gói cấu hình dự án hiện tại và tải xuống thành file HTML độc lập (kèm số đo đã cân/đo trong buổi làm)"
+                      >
+                        <span role="img" aria-hidden="true">
+                          🌐
+                        </span>
+                        <span>Xuất bản file HTML</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => setIsLabInfoBarsVisible(false)}
@@ -8753,7 +9176,7 @@ export default function App() {
                       onToggleGuide={handleToggleStudentGuide}
                       isLibraryOpen={!isExplorerCollapsed}
                       onToggleLibrary={handleToggleLibrarySidebar}
-                      equipmentCount={filteredAssets.length}
+                      equipmentCount={allAssets.length}
                       onSelectInstance={handleSelectSceneInstance}
                       onReactionCompletedChange={setCompletedReactionVesselId}
                       onRequestExpandInspector={() =>
@@ -8926,7 +9349,7 @@ export default function App() {
               isDarkMode={true}
               isLibraryOpen={!isExplorerCollapsed}
               onToggleLibrary={handleToggleLibrarySidebar}
-              equipmentCount={filteredAssets.length}
+              equipmentCount={allAssets.length}
               onSelectInstance={handleSelectSceneInstance}
               onReactionCompletedChange={setCompletedReactionVesselId}
               onRequestExpandInspector={() => setIsRightPanelCollapsed(false)}
