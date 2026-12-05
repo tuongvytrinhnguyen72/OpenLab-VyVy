@@ -55,6 +55,17 @@ export interface NaClControlsProps {
   litLampOnBench: boolean;
   /** Có đủ dao + kẹp gắp + muỗng đốt trên bàn để lấy natri không. */
   toolsReady: boolean;
+  /** Chỉ cần dao + kẹp trên bàn để GẮP natri (muỗng đốt chỉ cần ở
+      bước sau, khi đặt mẩu vào muỗng để đun). SỬA (lỗi Preview vòng 2,
+      05/12/2026): trước đây nút lấy natri đòi cả muỗng đốt nên khi
+      chưa có muỗng trên bàn thì bấm nút cũng bị engine chặn. */
+  grabToolsReady?: boolean;
+  /** Kẹp có đang giữ mẩu natri không. */
+  tongsHoldingSodium?: boolean;
+  /** Muỗng đốt đã đựng mẩu natri chưa. */
+  spoonLoaded?: boolean;
+  /** Muỗng đốt có trên bàn không. */
+  spoonOnBench?: boolean;
   /** Chạy một hành động của máy trạng thái trên bình clo. */
   onAction: (action: NaClAction) => void;
   /** Đặt các dụng cụ còn thiếu (dao/kẹp/muỗng) cạnh lọ natri. */
@@ -86,6 +97,10 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
   sodiumInstance,
   litLampOnBench,
   toolsReady,
+  grabToolsReady = false,
+  tongsHoldingSodium = false,
+  spoonLoaded = false,
+  spoonOnBench = false,
   onAction,
   onEnsureTools,
   onSpawnEquipment,
@@ -204,6 +219,57 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
             onChoose={(m) => stepAction({ type: 'choose-mass', massG: m })}
             disabled={!hasFlask || !instance.instanceState.naClSodiumCapOpen}
           />
+          {/* Lấy natri bằng kẹp ngay trong panel lọ — SỬA (lỗi Preview
+              vòng 2, 05/12/2026): trước đây nút "Cắt mẩu natri + gắp bằng
+              kẹp" chỉ có trong panel bình clo; khi học sinh đang mở panel
+              lọ natri (sau khi mở nắp) thì không thấy nút lấy natri đâu —
+              tưởng nút biến mất sau lần mở đầu. Giờ panel lọ cũng có nút
+              lấy natri ngay khi nắp đã mở; chỉ cần dao + kẹp (không cần
+              muỗng ở bước này). */}
+          {hasFlask &&
+            instance.instanceState.naClSodiumCapOpen &&
+            !expState.sodiumTaken && (
+              <div className="space-y-1.5">
+                {!grabToolsReady && (
+                  <button
+                    type="button"
+                    className={BTN_PRIMARY}
+                    onClick={onEnsureTools}
+                  >
+                    🧰 Đặt dao + kẹp gắp + muỗng đốt lên bàn
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={BTN_PRIMARY}
+                  onClick={() =>
+                    stepAction({ type: 'take-sodium', toolsReady: grabToolsReady })
+                  }
+                  disabled={mass === null || !grabToolsReady}
+                >
+                  🔪 Cắt mẩu natri + gắp bằng kẹp kim loại dài
+                </button>
+                {!grabToolsReady && (
+                  <p className="text-xs text-amber-300">
+                    Cần dao cắt natri + kẹp gắp kim loại dài trên bàn để lấy
+                    natri (muỗng đốt chỉ cần ở bước sau, khi đặt mẩu vào
+                    muỗng để đun).
+                  </p>
+                )}
+                {mass === null && (
+                  <p className="text-xs text-amber-300">
+                    Chọn khối lượng mẩu natri ở trên trước (chuẩn 0,5 g).
+                  </p>
+                )}
+              </div>
+            )}
+          {hasFlask && tongsHoldingSodium && (
+            <p className="rounded-lg border border-emerald-400/60 bg-emerald-500/10 px-2.5 py-2 text-xs leading-relaxed text-emerald-100">
+              ✅ Kẹp đang giữ mẩu natri
+              {mass !== null ? ` ${mass} g` : ''} — kéo kẹp tới muỗng đốt để
+              đặt mẩu vào muỗng rồi đun trên đèn cồn.
+            </p>
+          )}
           {hasFlask &&
             expState.ppeOn &&
             !instance.instanceState.naClSodiumCapOpen && (
@@ -271,6 +337,10 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
                 state={expState}
                 litLampOnBench={litLampOnBench}
                 toolsReady={toolsReady}
+                grabToolsReady={grabToolsReady}
+                tongsHoldingSodium={tongsHoldingSodium}
+                spoonLoaded={spoonLoaded}
+                spoonOnBench={spoonOnBench}
                 onAction={stepAction}
                 onEnsureTools={onEnsureTools}
               />
@@ -493,7 +563,8 @@ function MassSelector({
                   : 'border-slate-500/40 bg-slate-500/10 text-slate-100 hover:bg-slate-500/20'
               }`}
             >
-              {m} g{m === 0.5 ? ' ✓' : ''}
+              {m} g{selected ? ' ✓' : ''}
+              {m === 0.5 ? ' (chuẩn)' : ''}
             </button>
           );
         })}
@@ -513,12 +584,26 @@ function StepActionArea({
   state,
   litLampOnBench,
   toolsReady,
+  grabToolsReady,
+  tongsHoldingSodium,
+  spoonLoaded,
+  spoonOnBench,
   onAction,
   onEnsureTools,
 }: {
   state: NaClState;
   litLampOnBench: boolean;
+  /** Đủ dao + kẹp + muỗng — chỉ để ghi chú (muỗng sẽ cần ở bước 2),
+      KHÔNG dùng làm điều kiện khóa nút lấy natri nữa. */
   toolsReady: boolean;
+  /** Chỉ cần dao + kẹp để gắp natri (điều kiện mới cho bước 1). */
+  grabToolsReady: boolean;
+  /** Kẹp có đang giữ mẩu natri không (gợi ý ở bước 2). */
+  tongsHoldingSodium: boolean;
+  /** Muỗng đốt đã đựng mẩu natri chưa. */
+  spoonLoaded: boolean;
+  /** Muỗng đốt có trên bàn không. */
+  spoonOnBench: boolean;
   onAction: (a: NaClAction) => void;
   onEnsureTools: () => void;
 }) {
@@ -544,7 +629,12 @@ function StepActionArea({
     case 1:
       return (
         <div className="space-y-1.5">
-          {!toolsReady && (
+          {/* SỬA (lỗi Preview vòng 2, 05/12/2026): bước lấy natri chỉ cần
+              dao + kẹp (grabToolsReady), không cần muỗng đốt — trước đây
+              nút bị khóa khi chưa có muỗng trên bàn, và engine chặn
+              take-sodium vì toolsReady đòi cả muỗng, nên bấm nút mà kẹp
+              vẫn trống. */}
+          {!grabToolsReady && (
             <button
               type="button"
               className={BTN_PRIMARY}
@@ -556,15 +646,16 @@ function StepActionArea({
           <button
             type="button"
             className={BTN_PRIMARY}
-            onClick={() => onAction({ type: 'take-sodium', toolsReady })}
-            disabled={state.sodiumMassG === null || !toolsReady}
+            onClick={() => onAction({ type: 'take-sodium', toolsReady: grabToolsReady })}
+            disabled={state.sodiumMassG === null || !grabToolsReady}
           >
             🔪 Cắt mẩu natri + gắp bằng kẹp kim loại dài
           </button>
-          {!toolsReady && (
+          {!grabToolsReady && (
             <p className="text-xs text-amber-300">
-              Cần dao cắt natri + kẹp gắp + muỗng đốt trên bàn — bấm nút
-              "Đặt dao + kẹp gắp + muỗng đốt" ở trên trước.
+              Cần dao cắt natri + kẹp gắp trên bàn — bấm nút "Đặt dao + kẹp
+              gắp + muỗng đốt" ở trên trước. (Muỗng đốt chỉ cần ở bước sau,
+              khi đặt mẩu vào muỗng để đun.)
             </p>
           )}
           {state.sodiumMassG === null && (
@@ -572,11 +663,37 @@ function StepActionArea({
               Chọn khối lượng mẩu natri ở dưới trước (chuẩn 0,5 g).
             </p>
           )}
+          {grabToolsReady && !toolsReady && (
+            <p className="text-xs text-slate-400">
+              Muỗng đốt chưa có trên bàn — sẽ cần ở bước 2 để đặt mẩu vào
+              muỗng rồi đun (bấm nút đặt dụng cụ ở trên để đặt thêm).
+            </p>
+          )}
         </div>
       );
     case 2:
       return (
         <div className="space-y-1.5">
+          {/* SỬA (lỗi Preview vòng 2, 05/12/2026): sau khi gắp được natri,
+              gợi ý rõ phải đặt mẩu lên muỗng đốt trước khi đun; nếu chưa
+              có muỗng trên bàn thì hiện nút đặt muỗng. Không khóa nút đun
+              (engine vẫn cho đun mẩu đang giữ bằng kẹp — như ngoài đời). */}
+          {tongsHoldingSodium && !spoonLoaded && (
+            <p className="rounded-lg border border-amber-400/60 bg-amber-500/10 px-2.5 py-2 text-xs leading-relaxed text-amber-100">
+              🔧 Kẹp đang giữ mẩu natri — kéo kẹp tới muỗng đốt (hoặc bấm
+              nút "Thả mẫu Na" trong panel kẹp) để đặt mẩu vào muỗng rồi
+              mới đun.
+            </p>
+          )}
+          {!spoonOnBench && (
+            <button
+              type="button"
+              className={BTN_PRIMARY}
+              onClick={onEnsureTools}
+            >
+              🥄 Đặt muỗng đốt lên bàn
+            </button>
+          )}
           <button
             type="button"
             className={BTN_PRIMARY}

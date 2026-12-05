@@ -471,11 +471,11 @@ function testIntegration(): void {
     stepNaClSodiumBottleAnimation(bottle, openInst, 0.016);
   }
   check(
-    'D7. Mở nắp lọ natri: nắp trượt sang cạnh lọ (x ≈ 0,062, y ≈ 0,012) và nghiêng',
+    'D7. Mở nắp lọ natri: nắp trượt hẳn sang cạnh lọ (x ≈ 0,085, y ≈ 0,012) và nghiêng gần nằm',
     cap !== undefined &&
-      approx(cap.position.x, 0.062, 0.005) &&
+      approx(cap.position.x, 0.085, 0.005) &&
       approx(cap.position.y, 0.012, 0.005) &&
-      Math.abs(cap.rotation.z - 1.35) < 0.1,
+      Math.abs(cap.rotation.z - 1.5) < 0.1,
     `pos=(${cap?.position.x.toFixed(3)}, ${cap?.position.y.toFixed(3)}) rotZ=${cap?.rotation.z.toFixed(3)}`,
   );
 

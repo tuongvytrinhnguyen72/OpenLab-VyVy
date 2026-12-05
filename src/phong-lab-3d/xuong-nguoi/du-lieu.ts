@@ -480,33 +480,60 @@ export function computeSkeletonDefaultPosition(): {
   };
 }
 
-/** Vị trí (x, z) có nằm ngoài khối bàn/kệ không. */
+/**
+ * Vị trí (x, z) có nằm ngoài khối bàn/kệ không — tính cả bán kính chân đế
+ * (tâm chân đế phải cách khối bàn ít nhất 0,33 m, nếu không đế sẽ đè
+ * lên mép bàn).
+ *
+ * SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05: kéo xương "hơi
+ * giật"): trước đây chỉ kiểm tra tâm có trong khối bàn THÔ không — tâm
+ * ở z = 2,15 (ngoài khối bàn) được coi là "sạch" nên giữ nguyên, nhưng
+ * vừa chạm z = 2,10 thì bị đẩy vọt tới z = 2,43 (mép bàn + bán kính đế)
+ * — nhảy lùi 0,33 m trong 1 bước kéo. Giờ khối cấm đã nở sẵn 0,33 m
+ * nên vị trí kẹp dịch liên tục theo tay, tới mép là dừng, không nhảy.
+ */
 export function isSkeletonFloorPositionClearOfBench(x: number, z: number): boolean {
   return (
-    x < BENCH_BLOCK.minX ||
-    x > BENCH_BLOCK.maxX ||
-    z < BENCH_BLOCK.minZ ||
-    z > BENCH_BLOCK.maxZ
+    x <= BENCH_BLOCK.minX - SKELETON_BASE_RADIUS_M ||
+    x >= BENCH_BLOCK.maxX + SKELETON_BASE_RADIUS_M ||
+    z <= BENCH_BLOCK.minZ - SKELETON_BASE_RADIUS_M ||
+    z >= BENCH_BLOCK.maxZ + SKELETON_BASE_RADIUS_M
   );
 }
 
 /**
  * Kẹp vị trí chân đế trên sàn: không xuyên tường, không lên bàn/kệ, không
  * đè ổ điện âm sàn. Trả về vị trí đã kẹp (làm tròn 3 chữ số thập phân).
+ *
+ * SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05: kéo xương "hơi giật"):
+ * trước đây khi vị trí kéo lọt vào khối bàn thì đẩy ra theo cạnh GẦN
+ * NHẤT với vị trí kéo — kéo sâu vào giữa bàn thì cạnh gần nhất đổi từ
+ * mép trước sang mép sau, xương nhảy một phát ~2,7 m xuyên qua bàn.
+ * Giờ chọn cạnh đẩy theo vị trí TRƯỚC ĐÓ (prevX/prevZ — vị trí xương
+ * đang đứng, luôn ngoài khối bàn khi kéo từ ngoài vào): kéo vào từ mép
+ * nào thì trượt dọc mép đó, không nhảy. Không truyền prev thì giữ hành
+ * vi cũ (đặt mới bằng nút / thả chuột).
  */
 export function clampSkeletonFloorPosition(
   x: number,
   z: number,
+  prevX?: number,
+  prevZ?: number,
 ): { x: number; z: number } {
   // Giới hạn theo vách thật trừ bán kính chân đế (không lấn tường).
   let cx = THREE_CLAMP(x, -SKELETON_FLOOR_LIMIT_X_M, SKELETON_FLOOR_LIMIT_X_M);
   let cz = THREE_CLAMP(z, -3.42, SKELETON_FLOOR_LIMIT_Z_M);
   // Đẩy ra khỏi khối bàn/kệ theo trục xuyên ít nhất.
   if (!isSkeletonFloorPositionClearOfBench(cx, cz)) {
-    const toLeft = cx - BENCH_BLOCK.minX;
-    const toRight = BENCH_BLOCK.maxX - cx;
-    const toBack = cz - BENCH_BLOCK.minZ;
-    const toFront = BENCH_BLOCK.maxZ - cz;
+    // Khoảng cách có dấu từ điểm tham chiếu tới từng mép: điểm tham chiếu
+    // là vị trí trước đó khi kéo (xương đang ở ngoài khối bàn) nên mép
+    // gần nó nhất chính là mép xương vừa đi vào — đẩy về mép đó.
+    const refX = prevX ?? cx;
+    const refZ = prevZ ?? cz;
+    const toLeft = refX - BENCH_BLOCK.minX;
+    const toRight = BENCH_BLOCK.maxX - refX;
+    const toBack = refZ - BENCH_BLOCK.minZ;
+    const toFront = BENCH_BLOCK.maxZ - refZ;
     const minPen = Math.min(toLeft, toRight, toBack, toFront);
     if (minPen === toLeft) cx = BENCH_BLOCK.minX - SKELETON_BASE_RADIUS_M;
     else if (minPen === toRight) cx = BENCH_BLOCK.maxX + SKELETON_BASE_RADIUS_M;

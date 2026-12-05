@@ -355,10 +355,14 @@ export function buildSodiumBottleModel(): THREE.Group {
   });
 
   // Vòng sáng gợi ý gắp mẫu trên miệng lọ (ẩn mặc định, bật sáng khi kéo kẹp gắp vào vùng gắp).
-  const pickupRingGeo = new THREE.RingGeometry(0.03, 0.044, 40);
+  // SỬA (lỗi Preview vòng 2, 05/12/2026): vòng cũ màu xanh lá mỏng
+  // (0x22c55e) lẫn với vòng chọn xanh, ở tỉ lệ bàn khó thấy. Vòng mới
+  // màu hổ phách 0xf59e0b + vành dày hơn (0,026–0,05 m) để nhìn ra
+  // ngay là vòng gợi ý gắp, khác hẳn vòng chọn xanh.
+  const pickupRingGeo = new THREE.RingGeometry(0.026, 0.05, 40);
   pickupRingGeo.rotateX(-Math.PI / 2);
   const pickupRingMat = new THREE.MeshBasicMaterial({
-    color: 0x22c55e,
+    color: 0xf59e0b,
     transparent: true,
     opacity: 0.9,
     side: THREE.DoubleSide,
@@ -445,12 +449,17 @@ export function stepNaClSodiumBottleAnimation(
   const cap = obj.getObjectByName('na_cap');
   if (!cap) return false;
   const open = Boolean(inst.instanceState.naClSodiumCapOpen);
+  // SỬA (lỗi Preview vòng 2, 05/12/2026): nắp mở cũ chỉ trượt sang
+  // x ≈ 0,062 — vẫn chồng lên thân lọ (bán kính thân 0,036 + bán kính
+  // nắp 0,036 = 0,072) nên nhìn như nắp vẫn đang đậy. Nắp mở mới đặt
+  // hẳn ra ngoài (x = 0,085 > 0,072), nghiêng gần nằm (1,5 rad) bên
+  // cạnh lọ, miệng lọ hở ra thấy rõ.
   const target = open
-    ? new THREE.Vector3(0.062, 0.012, 0.025)
+    ? new THREE.Vector3(0.085, 0.012, 0.03)
     : new THREE.Vector3(0, 0.11, 0);
   const k = Math.min(1, dt * 7);
   cap.position.lerp(target, k);
-  if (open) cap.rotation.z = THREE.MathUtils.lerp(cap.rotation.z, 1.35, k);
+  if (open) cap.rotation.z = THREE.MathUtils.lerp(cap.rotation.z, 1.5, k);
   else cap.rotation.z = THREE.MathUtils.lerp(cap.rotation.z, 0, k);
   return cap.position.distanceTo(target) > 0.0015;
 }
@@ -1193,15 +1202,17 @@ export function stepNaClFlaskAnimation(
 
 /** Kẹp làm lại theo đặc tả Tran 2026-12-05, bám ảnh mẫu
  *  kep-dai-nguyen-cay-1.jpg: dài ~15 cm (2 nhánh thép dẹt đối xứng,
- *  hàn chập + bo tròn ở đuôi, mở chữ V, hở ~1,7 cm ở đầu mũi lúc
- *  nghỉ). Góc nửa mở lúc nghỉ 0,06 rad (≈3,4°) cho hở ≈ 1,7 cm ở
- *  đầu mũi (2 × 0,144 × sin 0,06 ≈ 0,0173 m). Nhánh hẹp 7 mm + dày
- *  4 mm để nhìn rõ là 2 nhánh riêng (sửa lỗi Preview vòng cuối
+ *  hàn chập + bo tròn ở đuôi, mở chữ V, hở ~2,6 cm ở đầu mũi lúc
+ *  nghỉ). Góc nửa mở lúc nghỉ 0,09 rad (≈5,2°) cho hở ≈ 2,6 cm ở
+ *  đầu mũi (2 × 0,144 × sin 0,09 ≈ 0,0259 m). Nhánh rộng 8 mm + dày
+ *  5 mm để nhìn rõ là 2 nhánh riêng (sửa lỗi Preview vòng cuối
  *  05/12/2026: kẹp cũ rộng 11 mm/nhánh, hở chỉ 11,5 mm nên nhìn như
- *  1 thanh kim loại mỏng). */
+ *  1 thanh kim loại mỏng; sửa tiếp vòng 2: hở 1,7 cm vẫn bị nén theo
+ *  chiều sâu ở tỉ lệ bàn nên tăng lên 2,6 cm + gờ vân/răng cưa to
+ *  hơn). */
 export const TONGS_LENGTH_M = 0.144;
 export const TONGS_HALF_LEN_M = TONGS_LENGTH_M / 2;
-export const TONGS_REST_HALF_ANGLE_RAD = 0.06;
+export const TONGS_REST_HALF_ANGLE_RAD = 0.09;
 export const TONGS_CLOSED_HALF_ANGLE_RAD = 0.018;
 /** Đáy model cách mặt bàn 2 mm sau khi căn bằng Box3. */
 export const TONGS_REST_MIN_Y_M = 0.002;
@@ -1242,22 +1253,31 @@ export function buildMetalTongsModel(): THREE.Group {
   // nổi thật (5 gờ/ngánh) thay vì chỉ bumpMap mờ; răng cưa to hơn
   // (2 mm) và so le nhau giữa 2 nhánh để khi khép thì răng cài vào
   // nhau như răng cưa thật, không đâm xuyên nhau.
+  //
+  // SỬA TIẾP (lỗi Preview vòng 2, 05/12/2026): ở tỉ lệ bàn, kẹp vẫn
+  // nhìn như 1 thanh bạc mỏng — khoảng hở 1,7 cm bị nén theo chiều sâu
+  // khi nhìn từ phía trước, gờ vân 1,2 mm và răng 2 mm đều dưới ngưỡng
+  // nhìn rõ ở tỉ lệ bàn. Kẹp mới: góc mở nghỉ 0,06 → 0,09 rad (hở
+  // ~2,6 cm ở đầu mũi), nhánh dày 4 → 5 mm + rộng 7 → 8 mm, gờ vân
+  // cao 1,2 → 2 mm, răng cưa 2 → 3 mm. (Giới hạn vật lý: ở tỉ lệ bàn
+  // mặc định, chi tiết dưới ~5 mm vẫn khó thấy bằng mắt thường — xem
+  // test F4b đo khe hở thật.)
   const buildBranch = (side: 1 | -1): THREE.Group => {
     const branch = new THREE.Group();
     branch.name = side > 0 ? 'tongs_branch_a' : 'tongs_branch_b';
     branch.position.set(-TONGS_HALF_LEN_M, 0.005, 0);
     branch.rotation.y =
       side > 0 ? -TONGS_REST_HALF_ANGLE_RAD : TONGS_REST_HALF_ANGLE_RAD;
-    // Thân nhánh: thanh thép dẹt dài 11,6 cm, rộng 7 mm, dày 4 mm.
+    // Thân nhánh: thanh thép dẹt dài 11,6 cm, rộng 8 mm, dày 5 mm.
     const bar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.116, 0.004, 0.007),
+      new THREE.BoxGeometry(0.116, 0.005, 0.008),
       inox304Mat,
     );
     bar.position.set(0.058, 0, 0);
     branch.add(bar);
-    // Đầu mũi thon dần: hẹp còn 5 mm, dày 3,5 mm.
+    // Đầu mũi thon dần: hẹp còn 6 mm, dày 4 mm.
     const tip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.028, 0.0035, 0.005),
+      new THREE.BoxGeometry(0.028, 0.004, 0.006),
       inox304Mat,
     );
     tip.position.set(0.13, 0, 0);
@@ -1266,7 +1286,7 @@ export function buildMetalTongsModel(): THREE.Group {
     // (mặt trên), kèm bumpMap rãnh mảnh đều nhau + 5 gờ nổi thật ngang
     // qua tấm để nhìn rõ ở mức zoom bình thường.
     const grip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.002, 0.0075),
+      new THREE.BoxGeometry(0.05, 0.003, 0.008),
       gripMat,
     );
     grip.name = side > 0 ? 'tongs_grip_a' : 'tongs_grip_b';
@@ -1274,23 +1294,23 @@ export function buildMetalTongsModel(): THREE.Group {
     branch.add(grip);
     for (const rx of [0.038, 0.0465, 0.055, 0.0635, 0.072]) {
       const rib = new THREE.Mesh(
-        new THREE.BoxGeometry(0.002, 0.0012, 0.0075),
+        new THREE.BoxGeometry(0.002, 0.002, 0.008),
         gripMat,
       );
       rib.name = side > 0 ? 'tongs_rib_a' : 'tongs_rib_b';
-      rib.position.set(rx, 0.0046, 0);
+      rib.position.set(rx, 0.0055, 0);
       branch.add(rib);
     }
-    // Răng cưa ở mặt trong 2 đầu mũi (3 mấu mỗi nhánh, to 2 mm) giúp kẹp
+    // Răng cưa ở mặt trong 2 đầu mũi (3 mấu mỗi nhánh, to 3 mm) giúp kẹp
     // chặt. So le vị trí x giữa 2 nhánh để khi khép, răng 2 bên cài vào
     // nhau thay vì đâm xuyên nhau.
     const toothX = side > 0 ? [0.127, 0.133, 0.139] : [0.13, 0.136, 0.142];
     for (const tx of toothX) {
       const tooth = new THREE.Mesh(
-        new THREE.BoxGeometry(0.002, 0.002, 0.002),
+        new THREE.BoxGeometry(0.003, 0.003, 0.003),
         inox304Mat,
       );
-      tooth.position.set(tx, 0, -side * 0.0025);
+      tooth.position.set(tx, 0, -side * 0.0035);
       branch.add(tooth);
     }
     return branch;
@@ -1400,7 +1420,7 @@ export function buildMetalTongsModel(): THREE.Group {
 /**
  * Cơ chế đóng/mở 2 nhánh kẹp (pivot tại đuôi): khi đang giữ mẫu, 2
  * nhánh khép mượt lại ôm sát mẫu; khi thả mẫu, 2 nhánh đàn hồi mở ra
- * về trạng thái nghỉ (hở ~1,7 cm ở đầu mũi). Góc khép lưu trong
+ * về trạng thái nghỉ (hở ~2,6 cm ở đầu mũi). Góc khép lưu trong
  * userData.tongsGripAngle và nội suy mượt theo dt. Trả về true khi còn
  * đang chuyển động (cần thêm khung hình).
  */
@@ -1440,10 +1460,10 @@ export function setTongsJawOpenness(obj: THREE.Object3D, openAmount: number): vo
   const branchB = obj.getObjectByName('tongs_branch_b');
   if (!branchA || !branchB) return;
   const clamped = THREE.MathUtils.clamp(openAmount, -1, 1);
-  // -1 (kẹp chặt) -> 0,018 rad; 0 (nghỉ) -> 0,06 rad; +1 (mở rộng) -> 0,08 rad.
+  // -1 (kẹp chặt) -> 0,018 rad; 0 (nghỉ) -> 0,09 rad; +1 (mở rộng) -> 0,12 rad.
   const angle =
     clamped >= 0
-      ? THREE.MathUtils.lerp(TONGS_REST_HALF_ANGLE_RAD, 0.08, clamped)
+      ? THREE.MathUtils.lerp(TONGS_REST_HALF_ANGLE_RAD, 0.12, clamped)
       : THREE.MathUtils.lerp(
           TONGS_REST_HALF_ANGLE_RAD,
           TONGS_CLOSED_HALF_ANGLE_RAD,

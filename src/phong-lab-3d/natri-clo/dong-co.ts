@@ -708,7 +708,7 @@ export function naClReduce(state: NaClState, action: NaClAction): NaClActionResu
       if (!action.toolsReady) {
         return result(s, prevStep, {
           ok: false,
-          hint: 'Cần dao cắt natri + kẹp gắp kim loại dài + muỗng đốt trên bàn để lấy natri.',
+          hint: 'Cần dao cắt natri + kẹp gắp kim loại dài trên bàn để lấy natri. (Muỗng đốt chỉ cần ở bước sau, khi đặt mẩu vào muỗng để đun.)',
         });
       }
       s.sodiumTaken = true;

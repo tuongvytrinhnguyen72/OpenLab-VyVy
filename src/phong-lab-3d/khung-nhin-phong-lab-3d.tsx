@@ -241,7 +241,9 @@ import {
 import {
   buildSkeletonModel,
   detachSkeletonRegion,
+  findNearestSkeletonRegionId,
   findSkeletonRegionId,
+  findSkeletonRegionNearRay,
   getSkeletonRegionCenterWorld,
   getSkeletonRegionFocusWorld,
   getSkeletonRuntime,
@@ -290,6 +292,7 @@ import {
   naClReduce,
   naClStateFromInstance,
   type NaClAction,
+  type NaClActionResult,
 } from './natri-clo/dong-co';
 import {
   setNaClAlerts,
@@ -532,13 +535,19 @@ import {
   isStripArchetype,
 } from '../nghiep-vu/ghep-mau-giay-thu';
 import {
+  isNaClGrabReady,
   resolveTongsSodiumGrabTarget,
+  sodiumPickupRingVisible,
   type TongsSodiumGrabTarget,
 } from '../nghiep-vu/kep-gap-gap-natri';
 import {
   findTongsNearbyAction,
   type TongsNearbyAction,
 } from '../nghiep-vu/kep-gap-mang-mau';
+import {
+  rotYToDeg360,
+  skeletonTotalYawDeg360,
+} from '../nghiep-vu/goc-xoay';
 import {
   BENCH_SURFACE_Y,
   DEFAULT_LAB_ROOM_CONFIG,
@@ -742,12 +751,6 @@ function isRotateRingEligible(
   return true;
 }
 
-/** Góc xoay Y (rad) -> số độ 0–359 để hiển thị trong panel. */
-function rotYToDeg360(rotY: number): number {
-  let d = Math.round((-rotY * 180) / Math.PI) % 360;
-  if (d < 0) d += 360;
-  return d;
-}
 const CABINET_WIDTH_M = 1.65;
 const CABINET_DEPTH_M = 0.3;
 const CABINET_HEIGHT_M = 0.56;
@@ -1513,7 +1516,10 @@ export function computeLiveEquipmentReadout(
   }
   // Bộ xương người (Erler-Zimmer "Oscar" 178 cm) — 206 xương.
   if (arch === 'skeleton') {
-    const yawDeg = rotYToDeg360(inst.instanceState.skeletonYawRad ?? 0);
+    const yawDeg = skeletonTotalYawDeg360(
+      inst.transform.rotationRad[1] ?? 0,
+      inst.instanceState.skeletonYawRad ?? 0,
+    );
     return {
       readoutBadge: `Bộ xương người · 206 xương · Xoay ${yawDeg}°`,
       isDigitalScale: true,
@@ -5565,6 +5571,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     regionId: string;
     time: number;
   } | null>(null);
+  // Chạm/bấm vào xương (Tran yêu cầu 15:58 +07 ngày 2026-12-05: chạm vào
+  // bất kỳ khúc xương nào cũng hiện ngay thẻ tên + chức năng):
+  //  - skeletonTapRef: cú chạm đang diễn ra (để pointerup biết đây là
+  //    chạm vào xương mà bay camera tới SAU khi nhả — không bay ngay ở
+  //    pointerdown rồi đánh nhau với tay đang kéo).
+  //  - skeletonTapKeepRef: chạm đã xác nhận là chạm nhẹ vào xương → giữ
+  //    chọn + giữ sheet mở ở bước kiểm tra lại tia tại điểm thả (tránh
+  //    việc chạm lệch vài cm trên cảm ứng bị tính là chạm khoảng trống
+  //    rồi bỏ chọn + thu gọn sheet).
+  const skeletonTapRef = useRef<{
+    instanceId: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+  } | null>(null);
+  const skeletonTapKeepRef = useRef(false);
   const microscopeEyepieceStateRef = useRef<{
     instanceId: string;
     phase: 'zooming-in' | 'observing' | 'zooming-out';
@@ -6006,15 +6028,22 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    * lọ natri), chạy máy trạng thái naClReduce, ghi patch trở lại
    * instanceState, đồng bộ nắp lọ natri / kẹp / muỗng đốt, cập nhật
    * banner cảnh báo 2 mức + thông báo + âm thanh.
+   *
+   * Trả về kết quả của máy trạng thái (null khi chưa có bình clo hoặc
+   * đang bị chặn bởi phản ứng Sắt + Clo) để caller biết action có chạy
+   * được không (VD: thả kẹp lên muỗng chỉ đặt natri lên muỗng khi
+   * take-sodium thật sự thành công).
    */
-  const dispatchNaClAction = (action: NaClAction) => {
+  const dispatchNaClAction = (
+    action: NaClAction,
+  ): NaClActionResult | null => {
     const flask = findNaClFlask();
     if (!flask) {
       onNotifyRef.current(
         '⚗️ Chưa có bình khí clo trên bàn — đặt bình khí clo (OL3D-EQP-CHM-CL2) lên bàn trước để bắt đầu thí nghiệm Natri + Clo.',
         'warning',
       );
-      return;
+      return null;
     }
     // Chặn khi phản ứng Sắt + Clo đang cháy (chung 1 bình clo).
     if (action.type !== 'reset' && isFeClReactionRunning()) {
@@ -6022,7 +6051,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         '⚠️ Phản ứng Sắt + Clo đang cháy trong bình — đợi phản ứng xong rồi mới làm thí nghiệm Natri + Clo (chung 1 bình clo).',
         'warning',
       );
-      return;
+      return null;
     }
     const bottle = findNaClSodiumBottle();
     const state = naClStateFromInstance(
@@ -6042,7 +6071,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           : undefined,
       });
     }
-    // Đồng bộ kẹp gắp / muỗng đốt với trạng thái thí nghiệm.
+    // Đồng bộ kẹp gắp với trạng thái thí nghiệm: lấy natri thành công thì
+    // mẩu natri nằm TRÊN KẸP (naClTongsHolding) — và CHỈ ở đó. SỬA (lỗi
+    // Preview vòng 2, 05/12/2026): trước đây đồng thời đặt
+    // naClSpoonLoaded = true nên natri hiện cùng lúc ở 2 chỗ (đầu kẹp
+    // VÀ lòng muỗng). Học sinh thả mẩu lên muỗng bằng kẹp
+    // (tongs-drop-sodium-spoon / kéo-thả lên muỗng) thì muỗng mới đựng.
     if (action.type === 'take-sodium' && result.ok) {
       const tongs = instancesRef.current.find(
         (i) =>
@@ -6050,21 +6084,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
             'metal-tongs',
       );
-      const spoon = instancesRef.current.find(
-        (i) =>
-          i.visible &&
-          assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype ===
-            'combustion-spoon',
-      );
       if (tongs) {
         onUpdateInstanceStateRef.current?.(tongs.instanceId, {
           naClTongsHolding: true,
-        });
-      }
-      if (spoon) {
-        onUpdateInstanceStateRef.current?.(spoon.instanceId, {
-          naClSpoonLoaded: true,
-          naClSpoonHeated: false,
         });
       }
     }
@@ -6169,6 +6191,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       danger ? 'error' : warning ? 'warning' : result.ok ? 'success' : 'info',
     );
     requestRenderRef.current();
+    return result;
   };
 
   /** Có đèn cồn nào trên bàn đang cháy không (để đun natri, bước 2). */
@@ -6196,6 +6219,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       archs.has('metal-tongs') &&
       archs.has('combustion-spoon')
     );
+  };
+
+  /**
+   * Có đủ dụng cụ để GẮP natri ra khỏi lọ không: chỉ cần dao cắt +
+   * kẹp gắp trên bàn (KHÔNG cần muỗng đốt — muỗng chỉ cần ở bước sau,
+   * khi đặt mẩu vào muỗng để đun). SỬA (lỗi Preview vòng 2, 05/12/2026):
+   * đường gắp bằng kẹp trước đây dùng naClToolsReady (đòi thêm muỗng)
+   * nên bấm nút "Gắp mẩu natri" khi chưa đặt muỗng thì engine chặn,
+   * nút thì mở khóa — bấm 3 lần vẫn "Kẹp đang trống".
+   */
+  const naClGrabToolsReady = () => {
+    const archs = new Set(
+      instancesRef.current
+        .filter((i) => i.visible)
+        .map(
+          (i) =>
+            assetsMapRef.current.get(i.assetId)?.geometry.proceduralArchetype,
+        ),
+    );
+    return isNaClGrabReady(archs);
   };
 
   /** Đặt các dụng cụ còn thiếu (dao/kẹp/muỗng) cạnh lọ natri. */
@@ -6857,6 +6900,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    * mẩu natri; NaH2O: 'place-block-on-dish' — khối natri lên đĩa Petri).
    * Guard của engine (PPE, nắp mở, đã chọn khối lượng, đủ dụng cụ) vẫn
    * áp dụng; không đạt thì engine trả hint hiện toast như bấm nút.
+   * Điều kiện dụng cụ ở đây là dụng cụ GẮP (dao + kẹp), KHÔNG đòi muỗng
+   * đốt — muỗng chỉ cần ở bước sau (đặt mẩu vào muỗng để đun).
    */
   const handleTongsGrabSodium = () => {
     const grab = resolveTongsSodiumGrab();
@@ -6864,7 +6909,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     if (grab === 'na-cl') {
       dispatchNaClAction({
         type: 'take-sodium',
-        toolsReady: naClToolsReady(),
+        toolsReady: naClGrabToolsReady(),
       });
     } else {
       dispatchNaH2OAction({
@@ -7044,6 +7089,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   /** Hoàn tất thả 1 mẩu Na từ kẹp gắp lên mục tiêu (kích hoạt phản ứng nếu thả vào nước). */
   const commitTongsDropNa = (tongsId: string, targetId: string | null) => {
+    // Ghi lại kẹp có đang giữ mẩu natri thật không TRƯỚC khi nhả — để
+    // không đặt natri "ma" lên muỗng khi kẹp đang trống.
+    const wasHolding = Boolean(
+      instancesRef.current.find((i) => i.instanceId === tongsId)
+        ?.instanceState.naClTongsHolding,
+    );
     onUpdateInstanceStateRef.current?.(tongsId, { naClTongsHolding: false });
     if (!targetId) {
       labSoundEngine.play('ui-toggle', 0.75);
@@ -7062,10 +7113,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const targetLabel = targetInst.customLabel || targetAsset.name.vi;
 
     if (targetArch === 'combustion-spoon') {
-      onUpdateInstanceStateRef.current?.(targetId, {
-        naClSpoonLoaded: true,
-        naClSpoonHeated: false,
-      });
       const flask = findNaClFlask();
       if (flask) {
         const naSt = naClStateFromInstance(
@@ -7073,11 +7120,72 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           naClSodiumCapOpenSec(),
           bottleSodiumCapOpen(),
         );
-        if (naSt.sodiumTaken === false && naSt.stepIndex <= 1 && naClToolsReady()) {
-          dispatchNaClAction({ type: 'take-sodium', toolsReady: true });
+        // Kẹp (trống) thả lên muỗng khi chưa lấy natri: gắp thẳng từ lọ
+        // lên muỗng — chỉ đặt natri lên muỗng khi take-sodium thật sự
+        // thành công. SỬA (lỗi Preview vòng 2, 05/12/2026): trước đây
+        // đặt naClSpoonLoaded = true TRƯỚC khi dispatch, kể cả khi
+        // take-sodium bị chặn (chưa chọn khối lượng / chưa bật đồ bảo
+        // hộ...) thì muỗng vẫn hiện natri "ma" trong khi sodiumTaken
+        // vẫn false; và dispatch lại đặt naClTongsHolding = true nên
+        // natri hiện cùng lúc ở 2 chỗ. Điều kiện gắp ở đây là dụng cụ
+        // GẮP (dao + kẹp), không đòi muỗng (muỗng chính là mục tiêu thả).
+        if (
+          naSt.sodiumTaken === false &&
+          naSt.stepIndex <= 1 &&
+          naSt.ppeOn &&
+          naSt.sodiumMassG !== null &&
+          naClGrabToolsReady()
+        ) {
+          const res = dispatchNaClAction({
+            type: 'take-sodium',
+            toolsReady: true,
+          });
+          if (res?.ok) {
+            // Natri gắp thẳng lên muỗng: ở trên muỗng, kẹp nhả ra.
+            onUpdateInstanceStateRef.current?.(tongsId, {
+              naClTongsHolding: false,
+            });
+            onUpdateInstanceStateRef.current?.(targetId, {
+              naClSpoonLoaded: true,
+              naClSpoonHeated: false,
+            });
+            labSoundEngine.play('dock-hover-snap', 0.85);
+            onNotifyRef.current(
+              '🥄 Đã thả mẩu Natri (Na) vào lòng Muỗng đốt — đưa muỗng lên đèn cồn để đốt nóng.',
+              'success',
+            );
+            requestRenderRef.current();
+            return;
+          }
+          // take-sodium bị chặn (hint đã hiện qua toast của dispatch) —
+          // không đặt natri "ma" lên muỗng.
+          requestRenderRef.current();
           return;
         }
+        // Chưa đủ điều kiện gắp thẳng (chưa bật đồ bảo hộ / chưa chọn
+        // khối lượng / thiếu dao hoặc kẹp): không đặt natri "ma" lên
+        // muỗng — gợi ý học sinh làm đúng bước lấy natri trước.
+        onNotifyRef.current(
+          '⚠️ Chưa lấy được mẩu natri — bật đồ bảo hộ, mở nắp lọ, chọn khối lượng rồi gắp bằng kẹp trước.',
+          'warning',
+        );
+        requestRenderRef.current();
+        return;
       }
+      // Đã lấy natri rồi: chỉ thả lên muỗng khi kẹp đang giữ mẩu thật;
+      // kẹp trống thì không có gì để thả.
+      if (!wasHolding) {
+        onNotifyRef.current(
+          '🔧 Kẹp đang trống — gắp mẩu natri ra khỏi lọ trước rồi mới đặt lên muỗng đốt.',
+          'info',
+        );
+        requestRenderRef.current();
+        return;
+      }
+      onUpdateInstanceStateRef.current?.(targetId, {
+        naClSpoonLoaded: true,
+        naClSpoonHeated: false,
+      });
       labSoundEngine.play('dock-hover-snap', 0.85);
       onNotifyRef.current(
         '🥄 Đã thả mẩu Natri (Na) vào lòng Muỗng đốt — đưa muỗng lên đèn cồn để đốt nóng.',
@@ -13540,17 +13648,36 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   const emptyTongsSelected =
                     selArchNow === 'metal-tongs' &&
                     !Boolean(selInstNow?.instanceState.naClTongsHolding);
-                  if (isOpen && (draggingEmptyTongsHere || emptyTongsSelected)) {
+                  // SỬA (lỗi Preview vòng 2, 05/12/2026): vòng cũ chỉ hiện
+                  // khi kẹp đang được kéo/chọn + màu xanh lá mỏng nên ở
+                  // tỉ lệ bàn gần như không thấy. Vòng mới hiện cả khi
+                  // kẹp trống đang ở gần lọ (trong tầm gắp 0,175 m) dù
+                  // không chọn/kéo, màu hổ phách đậm, nhịp mạnh hơn để
+                  // nhìn ra ngay là vòng gợi ý gắp (khác vòng chọn xanh).
+                  const tongsNear = (() => {
+                    const tongs = findTongs();
+                    if (!tongs || Boolean(tongs.instanceState.naClTongsHolding)) return false;
+                    const dx = tongs.transform.positionM[0] - inst.transform.positionM[0];
+                    const dz = tongs.transform.positionM[2] - inst.transform.positionM[2];
+                    return Math.hypot(dx, dz) < 0.175;
+                  })();
+                  const showRing = sodiumPickupRingVisible({
+                    capOpen: isOpen,
+                    draggingHere: draggingEmptyTongsHere,
+                    tongsSelectedEmpty: emptyTongsSelected,
+                    tongsNear,
+                  });
+                  if (showRing) {
                     pickupRing.visible = true;
                     const pulse = 0.5 + 0.5 * Math.sin(nowChemSec * 5.5);
                     const pMat = pickupRing.material as THREE.MeshBasicMaterial;
-                    pMat.color.setHex(draggingEmptyTongsHere ? 0xfacc15 : 0x22c55e);
+                    pMat.color.setHex(draggingEmptyTongsHere ? 0xfbbf24 : 0xf59e0b);
                     pMat.opacity = draggingEmptyTongsHere
-                      ? 0.72 + pulse * 0.25
-                      : 0.42 + pulse * 0.28;
+                      ? 0.85 + pulse * 0.15
+                      : 0.6 + pulse * 0.35;
                     const ps = draggingEmptyTongsHere
-                      ? 1.0 + pulse * 0.08
-                      : 0.96 + pulse * 0.05;
+                      ? 1.0 + pulse * 0.1
+                      : 0.94 + pulse * 0.08;
                     pickupRing.scale.set(ps, ps, 1);
                     needsMoreFrames = true;
                   } else {
@@ -18610,6 +18737,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const handlePointerDown = (e: PointerEvent) => {
       if (viewModeRef.current === 'single-asset') return;
       if (e.target !== renderer.domElement) return;
+      // Bộ xương người: cờ giữ chọn của cú chạm trước đã dùng xong ở
+      // pointerup trước (hoặc không còn hiệu lực) — xóa để cú chạm mới
+      // không giữ chọn nhầm.
+      skeletonTapKeepRef.current = false;
       lastPointerWasTouch = e.pointerType === 'touch';
       activePointerIds.add(e.pointerId);
 
@@ -18728,7 +18859,42 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         pickables.push(floorOutletRef.current.group);
       }
 
-      const hits = intersectEquipmentPrecisely(pickables);
+      let hits = intersectEquipmentPrecisely(pickables);
+
+      // Bộ xương người — dung sai chạm trên cảm ứng (Tran yêu cầu 15:58
+      // +07 ngày 2026-12-05: chạm vào bất kỳ khúc xương nào cũng hiện
+      // thẻ tên + chức năng): ngón tay bấm lệch khỏi xương mỏng (ngón
+      // tay, xương sườn, đốt sống) vài cm thì tia ray trượt hẳn, tap bị
+      // tính là chạm khoảng trống → bỏ chọn, không mở được thẻ. Khi tia
+      // không trúng thiết bị nào mà đi trong 0,12 m của một vùng xương
+      // thì tổng hợp một hit giả vào nhóm vùng gần nhất để nhánh xử lý
+      // phía dưới chạy như bấm trúng xương thật (chọn vùng + mở thẻ +
+      // kéo được). Chỉ áp dụng cho cảm ứng; chuột vốn chính xác nên
+      // trượt là trượt, giữ nguyên.
+      if (hits.length === 0 && e.pointerType === 'touch') {
+        for (const [instId, group] of instanceObjectsRef.current) {
+          const inst = instancesRef.current.find(
+            (i) => i.instanceId === instId,
+          );
+          if (!inst || !inst.visible) continue;
+          const asset = assetsMapRef.current.get(inst.assetId);
+          if (asset?.geometry.proceduralArchetype !== 'skeleton') continue;
+          const rt = getSkeletonRuntime(group);
+          if (!rt) continue;
+          const near = findSkeletonRegionNearRay(rt, raycaster.ray, 0.12);
+          if (!near) continue;
+          const regionGroup = rt.regionGroups.get(near.regionId);
+          if (!regionGroup) continue;
+          hits = [
+            {
+              distance: raycaster.ray.origin.distanceTo(near.point),
+              point: near.point.clone(),
+              object: regionGroup,
+            } as unknown as THREE.Intersection,
+          ];
+          break;
+        }
+      }
 
       // Đợt sửa 2026-12-04 việc 3 — Mẩu giấy (pH/quỳ) đã nhúng trong bình:
       // tia ray chạm thành thủy tinh của bình trước (thủy tinh vẫn pickable
@@ -20524,9 +20690,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // 360° (camera focus mượt + mở thẻ thông tin vùng xương vừa bấm).
           // Bấm đúp vào cùng một vùng trong 400 ms → tháo rời vùng đó
           // (bóng mờ ở lại ổ cắm, xương lơ lửng phía trước để xem mọi mặt).
+          // SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05 — "bộ xương
+          // không tác động và xem thông tin được"):
+          //  (1) Bấm vào chân đế/bánh xe/trục đứng (không mang mã vùng)
+          //      thì lấy vùng xương GẦN NHẤT với điểm bấm thay vì null
+          //      (null chỉ hiện thẻ tổng quan, không có tên + chức năng).
+          //  (2) Tự mở sheet "Điều khiển" (compact) để thẻ tên + chức
+          //      năng hiện NGAY — trước đây bấm đơn không tự mở sheet
+          //      (chỉ mở khi nhấp đúp / bấm nút "Điều khiển"), trên điện
+          //      thoại người dùng tưởng bấm không có tác dụng. Lệnh mở
+          //      này chạy SAU handler thu gọn sheet khi bấm ra ngoài
+          //      (capture) nên thắng trong cùng một nhịp chạm.
+          //  (3) Hoãn bay camera tới lúc nhả tay (pointerup) — xem
+          //      skeletonTapRef; nếu kéo đi thì camera đứng yên để xương
+          //      đi theo tay, không giật vì camera đang bay.
           if (hitAsset?.geometry.proceduralArchetype === 'skeleton') {
-            const regionId = findSkeletonRegionId(hits[0]?.object);
-            enterSkeletonObserve(hitInstId, regionId);
+            const skelObj = instanceObjectsRef.current.get(hitInstId);
+            const skelRt = getSkeletonRuntime(skelObj);
+            let regionId = findSkeletonRegionId(hits[0]?.object);
+            if (!regionId && skelRt && hits[0]) {
+              regionId = findNearestSkeletonRegionId(skelRt, hits[0].point);
+            }
+            enterSkeletonObserve(hitInstId, regionId, { focusCamera: false });
+            setDeviceSheetMode('compact');
+            skeletonTapRef.current = {
+              instanceId: hitInstId,
+              pointerId: e.pointerId,
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+            };
             if (regionId) {
               const now = performance.now();
               const last = skeletonLastClickRef.current;
@@ -22501,11 +22693,29 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ds.lastZ = obj.position.z;
             ds.velX = 0;
             ds.velZ = 0;
+            // Bộ xương người: KHÔNG nâng lên khi bắt đầu kéo — xương lăn
+            // trên sàn bằng bánh xe (nâng 1,8 cm trông như nhảy lên rồi
+            // rơi xuống, là một phần của cảm giác "giật" khi Tran kéo).
+            // SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05).
+            const dragStartInst = instancesRef.current.find(
+              (i) => i.instanceId === pendingGrab!.instanceId,
+            );
+            const dragStartIsSkeleton =
+              dragStartInst !== undefined &&
+              assetsMapRef.current.get(dragStartInst.assetId)?.geometry
+                .proceduralArchetype === 'skeleton';
             ds.targetPos.set(
               obj.position.x,
-              obj.position.y + 0.018,
+              obj.position.y + (dragStartIsSkeleton ? 0 : 0.018),
               obj.position.z,
             );
+            // Bộ xương người: hủy mọi đích bay camera đang chạy (vd: đích
+            // toàn thân đặt khi chạm vào xương) để camera đứng yên trong
+            // lúc kéo — xương đi theo tay, không đánh nhau với camera bay.
+            if (dragStartIsSkeleton) {
+              cameraGoalPosRef.current = null;
+              cameraGoalTargetRef.current = null;
+            }
             ds.hoverTargetInstanceId = null;
             ds.hoverSlot = 'bench';
             ds.hoverHint = null;
@@ -22607,10 +22817,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
             // Bộ xương người: không dock vào bàn/kệ/bình — chỉ lăn trên sàn
             // (kẹp vị trí, tránh bàn/kệ/tường/ổ điện), bánh xe lăn theo
-            // quãng đường vừa kéo.
+            // quãng đường vừa kéo. SỬA (phản hồi của Tran 15:57 +07 ngày
+            // 2026-12-05): kẹp theo vị trí xương ĐANG ĐỨNG (prev) để
+            // trượt dọc mép bàn thay vì nhảy xuyên bàn; KHÔNG nâng xương
+            // lên 1,8 cm trong lúc kéo (lăn trên sàn, không nhấc lên).
             if (isSkeletonDragMove) {
-              const clamped = clampSkeletonFloorPosition(rawX, rawZ);
               const skelObj = instanceObjectsRef.current.get(ds.instanceId);
+              const clamped = clampSkeletonFloorPosition(
+                rawX,
+                rawZ,
+                skelObj?.position.x,
+                skelObj?.position.z,
+              );
               if (skelObj) {
                 // Quãng đường lăn = từ vị trí vật đang đứng tới vị trí mới
                 // đã kẹp (ds.lastX lúc này đã là raw của khung hình này).
@@ -22624,7 +22842,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 }
               }
               dock = {
-                pos: [clamped.x, SKELETON_POSITION_Y_M + 0.018, clamped.z],
+                pos: [clamped.x, SKELETON_POSITION_Y_M, clamped.z],
                 targetInstanceId: null,
                 slot: 'bench',
                 hint: '🦴 Đang lăn bộ xương trên sàn — thả ra để dừng lại tại chỗ.',
@@ -23351,6 +23569,27 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       if (activePointerIds.size < 2) {
         orbit.enableZoom = false;
+      }
+
+      // Bộ xương người — bay camera SAU KHI NHẢ TAY nếu vừa chạm nhẹ
+      // vào xương (Tran yêu cầu: chạm vào khúc xương → xem thông tin).
+      // SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05: kéo xương
+      // "hơi giật, không theo mong muốn"): camera KHÔNG bay ở pointerdown
+      // nữa — bay ngay lúc bấm thì đánh nhau với tay đang kéo (tia giao
+      // với mặt sàn đổi liên tục theo camera đang bay nên xương nhảy).
+      // Chỉ bay khi xác nhận là chạm nhẹ (< 6 px, chưa kéo); nếu đã kéo
+      // thì không bay, xương dừng đúng chỗ tay thả.
+      const skelTap = skeletonTapRef.current;
+      if (skelTap && skelTap.pointerId === e.pointerId) {
+        skeletonTapRef.current = null;
+        const tapMoved = Math.hypot(
+          e.clientX - skelTap.startClientX,
+          e.clientY - skelTap.startClientY,
+        );
+        if (tapMoved < 6 && !dragStateRef.current.isDragging) {
+          skeletonTapKeepRef.current = true;
+          focusSkeletonCamera(skelTap.instanceId, null);
+        }
       }
 
       // Kết thúc kéo xương đã tháo rời của bộ xương người: thả gần ổ cắm
@@ -25177,7 +25416,21 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             }
             lastTouchTap = null;
             lastTouchDoubleTapTime = now;
-            toggleMobileDualAxisGizmo(tappedGrab.instanceId);
+            // Bộ xương người: nhấp đúp cảm ứng đã có nghĩa riêng là THÁO
+            // RỜI vùng xương (xử lý ở pointerdown) nên không bật thêm
+            // gizmo 2 trục — trước đây nhấp đúp vào xương vừa tháo vùng
+            // vừa bật gizmo, rất khó hiểu (phản hồi của Tran 15:57 +07
+            // ngày 2026-12-05). Các dụng cụ khác giữ nguyên.
+            const doubleTapInst = instancesRef.current.find(
+              (i) => i.instanceId === tappedGrab.instanceId,
+            );
+            const doubleTapArch = doubleTapInst
+              ? assetsMapRef.current.get(doubleTapInst.assetId)?.geometry
+                  .proceduralArchetype
+              : undefined;
+            if (doubleTapArch !== 'skeleton') {
+              toggleMobileDualAxisGizmo(tappedGrab.instanceId);
+            }
             updateProjectedOverlays();
             requestRender();
             return;
@@ -25755,6 +26008,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // Nhờ vậy tap lên vành vòng / gần thiết bị vẫn bỏ chọn, còn tap
           // lên thân thiết bị thì giữ chọn như cũ (raycaster ở đây vẫn là
           // tia tại điểm thả đã đặt ở đầu khối này).
+          // Bộ xương người: chạm nhẹ vào xương đã xác nhận ở đầu
+          // handlePointerUp (skeletonTapKeepRef) thì GIỮ chọn dù tia tại
+          // điểm thả lệch khỏi xương mỏng vài cm trên cảm ứng (dung sai
+          // chạm gần); cờ được xóa ngay sau khối kiểm tra này.
           const tapPickables: THREE.Object3D[] = [];
           instanceObjectsRef.current.forEach((group, instId) => {
             const inst = instancesRef.current.find(
@@ -25767,7 +26024,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (floorOutletRef.current) {
             tapPickables.push(floorOutletRef.current.group);
           }
-          if (intersectEquipmentPrecisely(tapPickables).length > 0) {
+          const tapHitEquipment =
+            intersectEquipmentPrecisely(tapPickables).length > 0 ||
+            skeletonTapKeepRef.current;
+          skeletonTapKeepRef.current = false;
+          if (tapHitEquipment) {
             updateProjectedOverlays();
             requestRender();
             return;
@@ -25950,8 +26211,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         );
         // Bộ xương người: không dock vào bàn/kệ/bình — chỉ lăn trên sàn
         // (kẹp vị trí, tránh bàn/kệ/tường/ổ điện), dừng đúng chỗ thả.
+        // Kẹp theo vị trí xương đang đứng để không nhảy xuyên bàn.
         if (isSkeletonDrop) {
-          const clamped = clampSkeletonFloorPosition(ds.lastX, ds.lastZ);
+          const clamped = clampSkeletonFloorPosition(
+            ds.lastX,
+            ds.lastZ,
+            obj?.position.x,
+            obj?.position.z,
+          );
           dock = {
             pos: [clamped.x, SKELETON_POSITION_Y_M, clamped.z],
             targetInstanceId: null,
@@ -26975,6 +27242,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       }
       emptyTapStart = null;
       cancelActiveOrPendingDrag();
+      // Bộ xương người: hủy cú chạm vào xương đang dang dở (không bay
+      // camera, không giữ chọn sau khi hủy).
+      skeletonTapRef.current = null;
+      skeletonTapKeepRef.current = false;
     };
 
     // Lăn con lăn chuột (Mouse Wheel):
@@ -27950,8 +28221,19 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
   // Vào chế độ Quan sát & Tra cứu 360° của bộ xương (giữ lại các gạt
   // xoay/nhãn/bộ lọc nếu đang xem đúng bộ xương đó).
+  // SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05: kéo xương "hơi
+  // giật, không theo mong muốn"): mặc định focusCamera = true (chọn qua
+  // chip/tìm kiếm thì bay camera như cũ); riêng cú chạm/bấm trực tiếp
+  // trên xương thì truyền focusCamera = false — camera chỉ bay SAU khi
+  // nhả tay mà xác nhận là chạm nhẹ (pointerup), còn nếu người dùng kéo
+  // đi thì camera đứng yên để xương đi theo tay, không đánh nhau với
+  // camera đang bay.
   const enterSkeletonObserve = useCallback(
-    (instanceId: string, regionId: string | null) => {
+    (
+      instanceId: string,
+      regionId: string | null,
+      opts?: { focusCamera?: boolean },
+    ) => {
       const prev = skeletonObserveRef.current;
       const same = prev?.instanceId === instanceId;
       applySkeletonObserve({
@@ -27970,7 +28252,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       // đầu/hộp sọ bị cắt ở mép trên. Vùng vừa bấm vẫn được chọn + mở thẻ
       // thông tin; muốn xem gần vùng đó thì bấm tên vùng trong bảng điều
       // khiển (onSelectRegion vẫn focus gần như cũ).
-      focusSkeletonCamera(instanceId, null);
+      if (opts?.focusCamera !== false) {
+        focusSkeletonCamera(instanceId, null);
+      }
     },
     [applySkeletonObserve, focusSkeletonCamera],
   );
@@ -28491,7 +28775,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     const obs = skeletonObserveRef.current;
     if (activeInstance && arch === 'skeleton') {
       if (!obs || obs.instanceId !== activeInstance.instanceId) {
-        enterSkeletonObserve(activeInstance.instanceId, null);
+        // Chạm trực tiếp trên xương đang diễn ra thì HOÃN bay camera:
+        // pointerup sẽ bay sau khi xác nhận là chạm nhẹ; còn nếu đang
+        // kéo thì không bay để xương đi theo tay (xem skeletonTapRef).
+        enterSkeletonObserve(activeInstance.instanceId, null, {
+          focusCamera: skeletonTapRef.current === null,
+        });
       }
     } else if (obs) {
       exitSkeletonObserve();
@@ -34433,6 +34722,33 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                               .proceduralArchetype ===
                             'chemical-bottle-na-metal',
                         ) ?? null;
+                      // Trạng thái kẹp/muỗng cho panel NaCl (SỬA lỗi Preview
+                      // vòng 2, 05/12/2026): panel cần biết dụng cụ gắp đã
+                      // đủ chưa (dao + kẹp), kẹp có đang giữ natri không và
+                      // muỗng đã đựng natri chưa để hiện đúng nút/gợi ý
+                      // từng bước (bước 1 chỉ cần dao + kẹp; bước 2 gợi ý
+                      // đặt mẩu lên muỗng khi kẹp đang giữ).
+                      const tongsInstanceForNaCl =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'metal-tongs',
+                        ) ?? null;
+                      const spoonInstanceForNaCl =
+                        instances.find(
+                          (i) =>
+                            assetsMap.get(i.assetId)?.geometry
+                              .proceduralArchetype === 'combustion-spoon',
+                        ) ?? null;
+                      const naClTongsHoldingSodium = Boolean(
+                        tongsInstanceForNaCl?.instanceState.naClTongsHolding,
+                      );
+                      const naClSpoonLoadedNow = Boolean(
+                        spoonInstanceForNaCl?.instanceState.naClSpoonLoaded,
+                      );
+                      const naClSpoonOnBenchNow = Boolean(
+                        spoonInstanceForNaCl?.visible,
+                      );
                       // Dây sắt + bình tia (thí nghiệm Sắt + Clo, dùng
                       // chung bình khí clo với Natri + Clo).
                       const wireInstance =
@@ -34594,6 +34910,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                                 sodiumInstance={sodiumInstance}
                                       litLampOnBench={hasLitAlcoholLamp()}
                                 toolsReady={naClToolsReady()}
+                                grabToolsReady={naClGrabToolsReady()}
+                                tongsHoldingSodium={naClTongsHoldingSodium}
+                                spoonLoaded={naClSpoonLoadedNow}
+                                spoonOnBench={naClSpoonOnBenchNow}
                                 onAction={dispatchNaClAction}
                                       onEnsureTools={ensureNaClTools}
                                 onSpawnEquipment={(assetId) =>
@@ -34635,6 +34955,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                             sodiumInstance={sodiumInstance}
                             litLampOnBench={hasLitAlcoholLamp()}
                             toolsReady={naClToolsReady()}
+                            grabToolsReady={naClGrabToolsReady()}
+                            tongsHoldingSodium={naClTongsHoldingSodium}
+                            spoonLoaded={naClSpoonLoadedNow}
+                            spoonOnBench={naClSpoonOnBenchNow}
                             onAction={dispatchNaClAction}
                             onEnsureTools={ensureNaClTools}
                             onSpawnEquipment={(assetId) =>
@@ -36514,8 +36838,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         <RotateCw className="w-3.5 h-3.5 text-[#38BDF8]" />
                         <span>
                           Góc xoay:{' '}
-                          {rotYToDeg360(
+                          {skeletonTotalYawDeg360(
                             activeInstance.transform.rotationRad[1] ?? 0,
+                            activeInstance.instanceState.skeletonYawRad ?? 0,
                           )}
                           °
                         </span>

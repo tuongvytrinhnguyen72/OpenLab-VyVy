@@ -141,7 +141,7 @@ function testReducerPath(): void {
     toolsReady: false,
   });
   check(
-    'A7a. Chưa đủ dao + kẹp + muỗng trên bàn → gắp BỊ CHẶN',
+    'A7a. Chưa đủ dao + kẹp trên bàn → gắp BỊ CHẶN (muỗng đốt KHÔNG cần ở bước này)',
     noTools.ok === false && noTools.state.sodiumTaken === false,
   );
   const taken = naClReduce(massOk.state, {
@@ -267,8 +267,8 @@ function testLidAnimation(): void {
     stepNaClSodiumBottleAnimation(bottle, openInst, 0.016);
   }
   check(
-    'C2. Nắp mở: nắp trượt sang cạnh lọ (x ≈ 0,062, y ≈ 0,012) và nghiêng',
-    approx(cap.position.x, 0.062, 0.005) &&
+    'C2. Nắp mở: nắp trượt sang cạnh lọ (x ≈ 0,085, y ≈ 0,012) và nghiêng',
+    approx(cap.position.x, 0.085, 0.005) &&
       approx(cap.position.y, 0.012, 0.005) &&
       cap.rotation.z > 1,
     `pos=(${cap.position.x.toFixed(3)}, ${cap.position.y.toFixed(3)}, ${cap.position.z.toFixed(3)}) rot.z=${cap.rotation.z.toFixed(2)}`,

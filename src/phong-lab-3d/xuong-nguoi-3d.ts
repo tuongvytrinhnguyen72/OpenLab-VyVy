@@ -687,6 +687,99 @@ export function findSkeletonRegionId(
 }
 
 /**
+ * Vùng xương GẦN NHẤT với một điểm trong không gian (theo khoảng cách tới
+ * hộp bao của từng vùng; 0 nếu điểm nằm trong hộp của vùng đó).
+ *
+ * SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05: "bộ xương không tác
+ * động và xem thông tin được"): bấm vào chân đế / bánh xe / trục đứng —
+ * những phần KHÔNG mang userData.skeletonRegion — thì findSkeletonRegionId
+ * trả null nên panel chỉ hiện tổng quan, không có thẻ tên + chức năng của
+ * khúc xương nào. Giờ những cú bấm đó vẫn mở thẻ của vùng xương gần nhất
+ * (bấm chân đế → xương bàn chân/cẳng chân; bấm trục đứng → cột sống...).
+ */
+export function findNearestSkeletonRegionId(
+  rt: SkeletonRuntime,
+  point: THREE.Vector3,
+): string | null {
+  rt.root.updateWorldMatrix(true, true);
+  const box = new THREE.Box3();
+  let bestId: string | null = null;
+  let bestDist = Infinity;
+  for (const [id, group] of rt.regionGroups) {
+    box.setFromObject(group);
+    if (box.isEmpty()) continue;
+    const d = box.distanceToPoint(point);
+    if (d < bestDist) {
+      bestDist = d;
+      bestId = id;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * Vùng xương mà một tia (ray) đi GẦN NHẤT — dùng làm dung sai chạm trên
+ * cảm ứng: ngón tay bấm lệch khỏi xương mỏng (ngón tay, xương sườn, đốt
+ * sống) vài cm vẫn tính là bấm trúng vùng đó.
+ *
+ * Trả về null khi tia đi xa mọi vùng hơn maxDistM. Khoảng cách ước lượng
+ * = khoảng cách từ điểm trên tia gần tâm hộp nhất tới hộp bao (ước lượng
+ * trên — không bao giờ nhỏ hơn khoảng cách thật nên không nhận nhầm tia
+ * xa thành gần; chỉ có thể bỏ sót tia đi sát góc hộp, chấp nhận được).
+ */
+export function findSkeletonRegionNearRay(
+  rt: SkeletonRuntime,
+  ray: THREE.Ray,
+  maxDistM: number,
+): { regionId: string; point: THREE.Vector3 } | null {
+  rt.root.updateWorldMatrix(true, true);
+  const box = new THREE.Box3();
+  const center = new THREE.Vector3();
+  const closestOnRay = new THREE.Vector3();
+  const clamped = new THREE.Vector3();
+  const hitPoint = new THREE.Vector3();
+  // Ưu tiên hộp tia CHẠM ĐẦU TIÊN dọc theo tia (điểm vào hộp gần gốc
+  // tia nhất) — tia xuyên ngực chạm ức trước, sườn sau, cột sống cuối
+  // nên vùng chạm phải là ức, không phải vùng có khoảng cách tới tia
+  // nhỏ nhất (cả ba đều có khoảng cách 0). Chỉ khi tia không chạm hộp
+  // nào mới xét vùng gần nhất trong dung sai (bấm lệch).
+  let bestIntersectId: string | null = null;
+  let bestIntersectDist = Infinity;
+  let bestNearId: string | null = null;
+  let bestNearDist = Infinity;
+  let bestPoint = new THREE.Vector3();
+  for (const [id, group] of rt.regionGroups) {
+    box.setFromObject(group);
+    if (box.isEmpty()) continue;
+    const entry = ray.intersectBox(box, hitPoint);
+    if (entry) {
+      const d = ray.origin.distanceTo(entry);
+      if (d < bestIntersectDist) {
+        bestIntersectDist = d;
+        bestIntersectId = id;
+        bestPoint.copy(entry);
+      }
+      continue;
+    }
+    box.getCenter(center);
+    const t = Math.max(0, ray.direction.dot(center.clone().sub(ray.origin)));
+    closestOnRay.copy(ray.origin).addScaledVector(ray.direction, t);
+    const d = box.distanceToPoint(closestOnRay);
+    if (d < bestNearDist) {
+      bestNearDist = d;
+      bestNearId = id;
+      box.clampPoint(closestOnRay, clamped);
+      bestPoint.copy(clamped);
+    }
+  }
+  if (bestIntersectId !== null) {
+    return { regionId: bestIntersectId, point: bestPoint };
+  }
+  if (bestNearId === null || bestNearDist > maxDistM) return null;
+  return { regionId: bestNearId, point: bestPoint };
+}
+
+/**
  * Highlight vùng xương: hover → phát sáng cam nhạt; vùng đang chọn → phát
  * sáng cam đậm (giữ lại). Các vùng khác tắt phát sáng.
  */

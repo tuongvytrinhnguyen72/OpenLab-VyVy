@@ -26,3 +26,38 @@ export function resolveTongsSodiumGrabTarget(
   if (naH2ODishPresent && !naH2OBlockOnDish) return 'na-h2o';
   return null;
 }
+
+/**
+ * Đủ dụng cụ để GẮP natri ra khỏi lọ (điều kiện của engine 'take-sodium'):
+ * chỉ cần dao cắt natri + kẹp gắp kim loại dài trên bàn.
+ *
+ * SỬA (lỗi Preview vòng 2, 05/12/2026 — lỗi chính Tran báo 23:55
+ * 2026-12-05): trước đây điều kiện này đòi thêm muỗng đốt
+ * (naClToolsReady: dao + kẹp + muỗng) nên bấm nút "Gắp mẩu natri" khi
+ * chưa đặt muỗng đốt thì engine chặn lại, chỉ hiện toast thoáng qua —
+ * nút thì mở khóa, bấm 3 lần vẫn "Kẹp đang trống". Muỗng đốt chỉ cần ở
+ * bước SAU (đặt mẩu vào muỗng để đun), không phải để lấy natri ra khỏi
+ * lọ — ngoài đời thật cũng vậy: lấy natri ra khỏi lọ chỉ cần dao + kẹp.
+ */
+export function isNaClGrabReady(
+  archs: ReadonlySet<string | undefined>,
+): boolean {
+  return archs.has('sodium-knife') && archs.has('metal-tongs');
+}
+
+/**
+ * Vòng sáng gợi ý gắp mẫu trên miệng lọ natri có hiện không: nắp đã mở
+ * và (kẹp đang được kéo vào đúng slot gắp, hoặc kẹp trống đang được
+ * chọn, hoặc kẹp trống đang ở gần lọ trong tầm gắp 0,175 m).
+ */
+export function sodiumPickupRingVisible(args: {
+  capOpen: boolean;
+  draggingHere: boolean;
+  tongsSelectedEmpty: boolean;
+  tongsNear: boolean;
+}): boolean {
+  return (
+    args.capOpen &&
+    (args.draggingHere || args.tongsSelectedEmpty || args.tongsNear)
+  );
+}
