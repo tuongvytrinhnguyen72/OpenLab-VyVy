@@ -560,7 +560,14 @@ import {
   rotYToDeg360,
   skeletonTotalYawDeg360,
 } from '../nghiep-vu/goc-xoay';
-import { computeSkeletonGrabOffset } from '../nghiep-vu/keo-xuong-nguoi';
+import {
+  computeSkeletonGrabOffset,
+  isSkeletonStandHit,
+  rayNearSkeletonStand,
+  shouldPreferSkeletonRing,
+  SKELETON_RING_BAND_LO,
+  SKELETON_RING_BAND_HI,
+} from '../nghiep-vu/keo-xuong-nguoi';
 import {
   classifySkeletonPointerEnd,
   isSkeletonRollDragGesture,
@@ -18407,6 +18414,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
      */
     let lastFurnitureRayMs = 0;
 
+    // Đợt sửa 8 (lỗi phụ Preview vòng 7 — nhãn "Bộ xương người" lệch
+    // khỏi đầu xương ~135 px sau khi di chuyển): nhịp cập nhật nhãn
+    // trong lúc kéo (tối đa 1 lần / 100 ms, xem nhánh ds pointermove).
+    let lastSkeletonLabelMoveMs = 0;
+
     let pendingSupportGrab: {
       instanceId: string;
       archetype: SupportToolArchetype;
@@ -19023,14 +19035,48 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           const rt = getSkeletonRuntime(group);
           if (!rt) continue;
           const near = findSkeletonRegionNearRay(rt, raycaster.ray, 0.12);
-          if (!near) continue;
-          const regionGroup = rt.regionGroups.get(near.regionId);
-          if (!regionGroup) continue;
+          if (near) {
+            const regionGroup = rt.regionGroups.get(near.regionId);
+            if (regionGroup) {
+              hits = [
+                {
+                  distance: raycaster.ray.origin.distanceTo(near.point),
+                  point: near.point.clone(),
+                  object: regionGroup,
+                } as unknown as THREE.Intersection,
+              ];
+              break;
+            }
+          }
+          // Đợt sửa 8 (lỗi Preview vòng 7 — kéo TRỤC ĐỨNG / chân đế
+          // không khởi động được đường kéo, chỉ xoay camera): trục đứng
+          // mỏng (r = 1,2 cm) nên tia dễ trượt; ở góc Xoay lớn (vd:
+          // 306°) thì xương đã xoay khỏi trục nên dung sai 0,12 m tới
+          // xương ở trên cũng không phủ trục nữa. Tia đi trong 0,08 m
+          // của trục đứng / tâm chân đế / bánh xe thì tổng hợp hit giả
+          // vào standGroup để nhánh kéo lăn phía dưới chạy như bấm
+          // trúng thật (chọn + kéo lăn, không xoay camera). Dung sai
+          // 0,08 m chặt hơn 0,12 m của xương để tia ngắm cung xa của
+          // vòng (thường cách trục > 0,2 m ở góc nhìn mặc định) không
+          // bị nhận nhầm thành bấm trục.
+          const standPoint = rayNearSkeletonStand(
+            raycaster.ray.origin,
+            raycaster.ray.direction,
+            group.position.x,
+            group.position.z,
+          );
+          if (!standPoint) continue;
+          const standPointV = new THREE.Vector3(
+            standPoint.x,
+            standPoint.y,
+            standPoint.z,
+          );
           hits = [
             {
-              distance: raycaster.ray.origin.distanceTo(near.point),
-              point: near.point.clone(),
-              object: regionGroup,
+              distance: raycaster.ray.origin.distanceTo(standPointV),
+              point: standPointV,
+              object:
+                group.getObjectByName('skeleton_stand_group') ?? group,
             } as unknown as THREE.Intersection,
           ];
           break;
@@ -19225,8 +19271,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // nên vòng không bao giờ bắt đúng, kéo vòng thành kéo lăn
           // xương (hồi quy vòng 6: xương dời vị trí, góc xoay giữ 0°).
           // Lấy mặt phẳng vòng theo loại vật đang chọn; với xương thì
-          // dải vành hẹp lại (0,7–1,3 lần bán kính) để tia ngắm thân
-          // không lọt vào dải.
+          // dải vành hẹp lại (0,85–1,15 lần bán kính, xem
+          // SKELETON_RING_BAND_LO/HI trong keo-xuong-nguoi.ts) để tia
+          // ngắm thân không lọt vào dải.
           const selInstForRing = instancesRef.current.find(
             (i) => i.instanceId === selId,
           );
@@ -19234,8 +19281,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             assetsMapRef.current.get(selInstForRing?.assetId ?? '')
               ?.geometry.proceduralArchetype === 'skeleton';
           const ringPlaneY = selIsSkeletonRing ? 0 : BENCH_SURFACE_Y;
-          const ringBandLo = selIsSkeletonRing ? 0.7 : 0.55;
-          const ringBandHi = selIsSkeletonRing ? 1.3 : 1.45;
+          const ringBandLo = selIsSkeletonRing
+            ? SKELETON_RING_BAND_LO
+            : 0.55;
+          const ringBandHi = selIsSkeletonRing
+            ? SKELETON_RING_BAND_HI
+            : 1.45;
           let analyticRingDist: number | null = null;
           if (selObjForRing) {
             const ringRadiusM = ringGroup.scale.x;
@@ -19272,12 +19323,31 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // TRÊN MẶT SÀN thì vòng thắng luôn (preferRing) — nếu không,
           // tia ngắm cung xa của vòng luôn chạm thân xương trước nên
           // vòng không bao giờ thắng được ở chế độ thường.
+          // Đợt sửa 8 (lỗi Preview vòng 7 — kéo chân đế/trục đứng bị
+          // vòng cướp thành xoay, xương không lăn; ở Xoay 306° còn
+          // ngược hướng): vòng xương nằm trên sàn nên tia ngắm chân đế
+          // thấp (bánh xe/trục đứng, y < ~0,1 m) có giao điểm mặt sàn
+          // rơi vào dải vành — preferRing thắng và kéo lăn thành kéo
+          // xoay. Bấm vào chân đế/trục đứng là ý muốn KÉO LĂN nên
+          // vòng KHÔNG được thắng (xem shouldPreferSkeletonRing).
+          // Bấm vòng thật (tia không trúng chân đế) vẫn xoay bình
+          // thường; cung xa của vòng thường không trúng thân (tia tới
+          // cung xa cách trục > 0,2 m ở góc nhìn mặc định) nên không
+          // bị luật này chặn.
+          const hitIsSkeletonStand =
+            selIsSkeletonRing &&
+            hits.length > 0 &&
+            isSkeletonStandHit(hits[0].object);
           if (
             shouldGrabRotateRing(
               ringHitDistance,
               hits.length > 0 ? hits[0].distance : null,
               toolModeRef.current,
-              selIsSkeletonRing && analyticRingDist !== null,
+              selIsSkeletonRing &&
+                shouldPreferSkeletonRing(
+                  hitIsSkeletonStand,
+                  analyticRingDist !== null,
+                ),
             )
           ) {
             const selObj = instanceObjectsRef.current.get(selId);
@@ -23354,6 +23424,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     ds.targetPos.y + childOffset.dy,
                     ds.targetPos.z + childOffset.dz,
                   );
+                }
+              }
+              // Đợt sửa 8 (lỗi phụ Preview vòng 7 — nhãn "Bộ xương
+              // người" lệch khỏi đầu xương ~135 px sau khi di chuyển):
+              // nhãn neo ở đầu xương trong updateProjectedOverlays
+              // nhưng hàm này chỉ chạy khi có sự kiện (pointerup...)
+              // nên nhãn đứng yên trong lúc kéo rồi mới nhảy theo.
+              // Cập nhật nhãn ngay trong lúc kéo xương, giới hạn
+              // 100 ms để không spam setState.
+              if (draggedAsset.geometry.proceduralArchetype === 'skeleton') {
+                const nowLabelMs = performance.now();
+                if (nowLabelMs - lastSkeletonLabelMoveMs >= 100) {
+                  lastSkeletonLabelMoveMs = nowLabelMs;
+                  updateProjectedOverlays();
                 }
               }
             }

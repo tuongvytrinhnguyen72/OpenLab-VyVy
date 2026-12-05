@@ -633,10 +633,14 @@ function testFloorOutletLid(): void {
   // trên/mặt dưới dùng texture RIÊNG (mặt dưới không chữ, tránh chữ
   // soi gương đọc ngược) + metalness hạ 0,85 → 0,55 để vân không bị
   // phản xạ át — vì vòng 6 cả hai mặt vẫn trơn trên Preview.
+  // SỬA VÒNG 8: nền #757c85 + sọc thưa KHÔNG chồng (bước 4 px, 1 px
+  // tối rgba(28,36,46,0.6) + 1 px sáng) + chữ 72 px + metalness 0,35 —
+  // vì vòng 7 cả hai mặt vẫn xám phẳng trên Preview (sọc chồng chìm
+  // khi thu nhỏ, phản xạ át map).
   check(
-    'E2. Vân inox nền đậm (#878e98, sọc tương phản mạnh) để nhìn xa vẫn đọc là kim loại; mặt dưới có vân riêng',
-    src.includes("ctx.fillStyle = '#878e98'") &&
-      src.includes('rgba(38,46,56,0.45)') &&
+    'E2. Vân inox nền đậm (#757c85, sọc thưa không chồng) để nhìn xa vẫn đọc là kim loại; mặt dưới có vân riêng',
+    src.includes("ctx.fillStyle = '#757c85'") &&
+      src.includes('rgba(28,36,46,0.6)') &&
       src.includes('lidBottom'),
   );
   check(

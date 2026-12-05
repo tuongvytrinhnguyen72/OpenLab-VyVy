@@ -45,8 +45,14 @@ export function getDefaultCameraView(isPortraitMobile: boolean): DefaultCameraVi
  * 0,63–0,77 rad ≈ 36–44° (≤ ~45°), vẫn đủ xoay hết vòng khi kéo dài;
  * giới hạn cực (min/maxPolarAngle) giữ nguyên nên camera không lật
  * ngược hay chui xuống dưới bàn.
+ * SỬA VÒNG 8 (lỗi phụ Preview vòng 7 — kéo 250 px chỉ xoay ~10–20°,
+ * hơi chậm): người kiểm tra đo trên khung Preview cao ~1400 px nên
+ * 0,22 chỉ cho 250 px → 2π×250/1400×0,22 ≈ 0,25 rad ≈ 14° (khớp đo
+ * ~10–20°). Tăng lên 0,35: canvas cao 700 px → ~45°, canvas cao
+ * 1400 px → ~22°, canvas cao 450 px → ~70° (kéo ngắn không vọt quá
+ * ~70°). Mức giữa an toàn cho mọi cỡ khung.
  */
-export const ORBIT_ROTATE_SPEED = 0.22;
+export const ORBIT_ROTATE_SPEED = 0.35;
 
 /** Các preset góc nhìn của handleFocusCameraPreset (khung-nhin-phong-lab-3d.tsx). */
 export type CameraPreset = 'bench-close' | 'room-overview' | 'default';

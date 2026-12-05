@@ -17,9 +17,19 @@ import * as THREE from 'three';
 // (vòng 6: nền phải đủ tối để không nhầm với tờ giấy trắng).
 // Đợt sửa 7: ghi thêm font + fillText để khóa chữ SINOAMIGO đủ lớn
 // (64 px) ở mặt trên và KHÔNG có chữ ở mặt dưới.
+// Đợt sửa 8: ghi thêm fillRect để khóa sọc vân KHÔNG chồng nhau (sọc
+// cũ 420 đường chồng, cách 1,22 px → chìm thành xám phẳng khi thu nhỏ).
 const recordedFillStyles: string[] = [];
 const recordedFonts: string[] = [];
 const recordedFillTexts: string[] = [];
+const recordedFillRects: Array<{
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fillStyle: string;
+}> = [];
+let currentFillStyle = '';
 function installDomShim(): void {
   const ctxProxy = new Proxy(
     {},
@@ -33,11 +43,24 @@ function installDomShim(): void {
             return ctxProxy;
           };
         }
+        if (prop === 'fillRect') {
+          return (x: unknown, y: unknown, w: unknown, h: unknown) => {
+            recordedFillRects.push({
+              x: Number(x),
+              y: Number(y),
+              w: Number(w),
+              h: Number(h),
+              fillStyle: currentFillStyle,
+            });
+            return ctxProxy;
+          };
+        }
         return (..._args: unknown[]) => ctxProxy;
       },
       set(_t, prop, value) {
         if (prop === 'fillStyle' && typeof value === 'string') {
           recordedFillStyles.push(value);
+          currentFillStyle = value;
         }
         if (prop === 'font' && typeof value === 'string') {
           recordedFonts.push(value);
@@ -233,6 +256,7 @@ function testLidFaces(): void {
   recordedFillStyles.length = 0;
   recordedFonts.length = 0;
   recordedFillTexts.length = 0;
+  recordedFillRects.length = 0;
   const build = buildFloorOutletGroup();
   const lidTop = build.lidPivot.getObjectByName('FloorOutletLidTop') as
     | THREE.Mesh
@@ -255,13 +279,13 @@ function testLidFaces(): void {
     `topMap=${!!topMat?.map} bottomMap=${!!bottomMat?.map} khác texture=${topMat?.map !== bottomMat?.map}`,
   );
   check(
-    'G3. Vật liệu 2 mặt nắp là kim loại nhưng map đọc được (metalness 0,55, roughness 0,38 — vòng 7 hạ từ 0,85 để vân không bị phản xạ át)',
+    'G3. Vật liệu 2 mặt nắp là kim loại nhưng map đọc được (metalness 0,35, roughness 0,42 — vòng 8 hạ từ 0,55 để vân không bị phản xạ át)',
     !!topMat &&
-      approx(topMat.metalness, 0.55) &&
-      approx(topMat.roughness, 0.38) &&
+      approx(topMat.metalness, 0.35) &&
+      approx(topMat.roughness, 0.42) &&
       !!bottomMat &&
-      approx(bottomMat.metalness, 0.55) &&
-      approx(bottomMat.roughness, 0.38),
+      approx(bottomMat.metalness, 0.35) &&
+      approx(bottomMat.roughness, 0.42),
     `top metalness=${topMat?.metalness} bottom metalness=${bottomMat?.metalness}`,
   );
   check(
@@ -338,18 +362,62 @@ function testLidFaces(): void {
       approx(proxyGeo.parameters.height, 0.18),
     `proxy=${!!lidHitProxy} cờ=${lidHitProxy?.userData?.isFloorOutletLidHitProxy}`,
   );
-  // Chữ SINOAMIGO mặt trên đủ lớn (64 px) để đọc khi phóng to; mặt
+  // Chữ SINOAMIGO mặt trên đủ lớn (72 px) để đọc khi phóng to; mặt
   // dưới không vẽ chữ (chỉ 2 lần fillText SINOAMIGO — 1 lớp sáng +
   // 1 lớp tối của mặt trên; mặt dưới vẽ 0 lần).
   check(
-    'G10. Chữ SINOAMIGO mặt trên cỡ 64 px (to hơn 44 px cũ, đọc được khi phóng to)',
-    recordedFonts.some((f) => f.includes('64px')),
+    'G10. Chữ SINOAMIGO mặt trên cỡ 72 px (to hơn 64 px vòng 7, đọc được khi phóng to)',
+    recordedFonts.some((f) => f.includes('72px')),
     `fonts=[${recordedFonts.join(' | ')}]`,
   );
   check(
     'G11. Chữ SINOAMIGO chỉ vẽ ở mặt trên (đúng 2 lần fillText), mặt dưới không có chữ',
     recordedFillTexts.filter((t) => t === 'SINOAMIGO').length === 2,
     `fillText SINOAMIGO ×${recordedFillTexts.filter((t) => t === 'SINOAMIGO').length}`,
+  );
+  // Đợt sửa 8: sọc vân KHÔNG chồng nhau — sọc cũ 420 đường chồng
+  // (cách 1,22 px, dày 1–3 px) trung bình hóa thành xám phẳng khi thu
+  // nhỏ nên nắp đọc như tấm trơn. Sọc mới: mỗi sọc 1 px, bước 4 px
+  // (tối 1 px + nền 1 px + sáng 1 px + nền 1 px), 2 texture (trên +
+  // dưới) nên mỗi y xuất hiện tối đa 2 lần, các y cách nhau ≥ 2 px.
+  const stripeRects = recordedFillRects.filter((r) => r.h === 1 && r.w === 512);
+  const stripeCounts = new Map<number, number>();
+  for (const r of stripeRects) {
+    stripeCounts.set(r.y, (stripeCounts.get(r.y) ?? 0) + 1);
+  }
+  const stripeYs = [...stripeCounts.keys()].sort((a, b) => a - b);
+  let stripeGapOk = true;
+  for (let i = 1; i < stripeYs.length; i++) {
+    if (stripeYs[i] - stripeYs[i - 1] < 2) stripeGapOk = false;
+  }
+  const maxPerY = stripeCounts.size > 0 ? Math.max(...stripeCounts.values()) : 0;
+  const hasDarkStripe = stripeRects.some((r) =>
+    r.fillStyle.includes('28,36,46'),
+  );
+  const hasLightStripe = stripeRects.some((r) =>
+    r.fillStyle.includes('255,255,255'),
+  );
+  check(
+    'G12. Sọc vân inox không chồng nhau (mỗi sọc 1 px, các y cách nhau ≥ 2 px, đủ 2 loại tối/sáng)',
+    stripeRects.length >= 200 &&
+      maxPerY <= 2 &&
+      stripeGapOk &&
+      hasDarkStripe &&
+      hasLightStripe,
+    `sọc 1 px ×${stripeRects.length}, y riêng biệt ×${stripeYs.length}, tối đa/y=${maxPerY}, cách ≥ 2 px=${stripeGapOk}`,
+  );
+  // Đợt sửa 8 (lỗi phụ vòng 7 — bấm nắp đang dựng đứng không đóng
+  // được): proxy FrontSide bị backface-culling khi nắp mở. Hai mặt
+  // vân + proxy đều DoubleSide để bấm/vẽ được cả khi nắp mở.
+  const proxyMat = lidHitProxy?.material as
+    | THREE.MeshBasicMaterial
+    | undefined;
+  check(
+    'G13. Hai mặt vân + hit-proxy là DoubleSide (bấm được nắp đang dựng đứng)',
+    topMat?.side === THREE.DoubleSide &&
+      bottomMat?.side === THREE.DoubleSide &&
+      proxyMat?.side === THREE.DoubleSide,
+    `top side=${topMat?.side} bottom side=${bottomMat?.side} proxy side=${proxyMat?.side}`,
   );
 }
 

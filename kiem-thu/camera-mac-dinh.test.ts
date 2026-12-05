@@ -194,25 +194,34 @@ function testCameraPresets(): void {
     `default z=${presetDefault.position[2]} — bench-close z=${bench.position[2]}`,
   );
   check(
-    'D6. Độ nhạy kéo xoay camera giảm còn 0,22 (mặc định three.js là 1,0)',
-    approx(ORBIT_ROTATE_SPEED, 0.22) && ORBIT_ROTATE_SPEED < 1.0,
+    'D6. Độ nhạy kéo xoay camera tăng lên 0,35 (mặc định three.js là 1,0) — vòng 8 sửa lỗi phụ vòng 7 (0,22 quá chậm trên khung Preview cao ~1400 px)',
+    approx(ORBIT_ROTATE_SPEED, 0.35) && ORBIT_ROTATE_SPEED < 1.0,
     `ORBIT_ROTATE_SPEED=${ORBIT_ROTATE_SPEED}`,
   );
-  // Đợt sửa 7: công thức three.js r186 — góc xoay = 2π × Δx / chiều
-  // cao canvas × rotateSpeed. Kéo ngang 250 px phải xoay ≤ ~45°
-  // (0,785 rad) ở mọi chiều cao canvas thường gặp (450–900 px).
+  // Đợt sửa 8: công thức three.js r186 — góc xoay = 2π × Δx / chiều
+  // cao canvas × rotateSpeed. 0,35 cho 250 px: khung cao 450 px →
+  // ~70° (dưới mức ~90–110° của 0,55 cũ), khung cao 900 px → ~35°,
+  // khung cao 1400 px (khung Preview thực tế của người kiểm tra, 0,22
+  // chỉ cho ~14°) → ~22° — vừa tay, không chậm.
   const dragPx = 250;
   const angleAt450 = (2 * Math.PI * dragPx) / 450 * ORBIT_ROTATE_SPEED;
   const angleAt900 = (2 * Math.PI * dragPx) / 900 * ORBIT_ROTATE_SPEED;
+  const angleAt1400 = (2 * Math.PI * dragPx) / 1400 * ORBIT_ROTATE_SPEED;
   check(
-    'D7. Kéo ngang 250 px xoay ≤ ~45° trên canvas cao 450 px (khung Preview ngắn)',
-    angleAt450 <= 0.785,
+    'D7. Kéo ngang 250 px xoay ≤ ~70° trên canvas cao 450 px (khung Preview ngắn — không vọt như 0,55 cũ)',
+    angleAt450 <= (70 * Math.PI) / 180 + 0.01,
     `góc=${((angleAt450 * 180) / Math.PI).toFixed(1)}°`,
   );
   check(
     'D8. Kéo ngang 250 px vẫn xoay đủ cảm nhận (> 15°) trên canvas cao 900 px',
     angleAt900 > (15 * Math.PI) / 180,
     `góc=${((angleAt900 * 180) / Math.PI).toFixed(1)}°`,
+  );
+  check(
+    'D9. Kéo ngang 250 px trên canvas cao 1400 px (khung Preview thực tế) xoay 15–45° — vừa tay, không chậm như 0,22 (~14°)',
+    angleAt1400 > (15 * Math.PI) / 180 &&
+      angleAt1400 < (45 * Math.PI) / 180,
+    `góc=${((angleAt1400 * 180) / Math.PI).toFixed(1)}°`,
   );
 }
 

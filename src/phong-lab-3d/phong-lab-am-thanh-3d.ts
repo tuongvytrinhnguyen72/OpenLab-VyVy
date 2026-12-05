@@ -2203,23 +2203,26 @@ function createFloorOutletLidTexture(withText = true): THREE.CanvasTexture {
   // không cứu được. Nền đậm thêm (#9aa2ab) + sọc mạnh hơn nữa, và
   // texture này dùng CHUNG cho cả mặt dưới của nắp (xem lidBottom
   // trong buildFloorOutletGroup) để nắp mở ra cũng đọc rõ là inox.
-  // SỬA VÒNG 7 (lỗi Preview vòng 6 — CẢ HAI MẶT vẫn xám nhạt trơn,
-  // phóng to 4× vẫn không thấy vân/chữ): vân cũ quá mờ (sọc 1–2 px,
-  // alpha 0,10/0,28) nên ở cỡ nắp 12 cm thì chìm hẳn; chữ khắc chìm
-  // 44 px với 2 lớp lệch 2 px cũng nhòe thành vệt mờ. Nền đậm thêm
-  // (#878e98), sọc DÀY + tương phản mạnh (rãnh tối alpha 0,45 xen
-  // kẽ vệt sáng 0,18, dày 1–3 px), chữ TO HƠN (64 px) với lớp tối
-  // đậm (0,9) + sáng trên rõ để đọc được khi phóng to. Mặt dưới
-  // (withText = false) chỉ có vân + viền, KHÔNG chữ — nắp thật chỉ
-  // khắc chữ ở mặt trên, mặt dưới là thép phay trơn.
-  ctx.fillStyle = '#878e98';
+  // SỬA VÒNG 8 (lỗi Preview vòng 7 — nắp VẪN xám bạc nhạt trơn cả 2
+  // mặt, phóng to 4–5× vẫn không thấy vân/chữ, vòng 3): truy vết khác
+  // hẳn — texture mô phỏng ra ĐẸP (sọc + chữ SINOAMIGO rõ ở cỡ đầy
+  // đủ) nên nội dung texture không sai; vấn đề là sọc cũ 420 đường
+  // CHỒNG NHAU (cách 1,22 px, dày 1–3 px) nên ở cỡ nắp 12 cm trên màn
+  // hình thì trung bình hóa thành xám phẳng, cộng metalness 0,55 +
+  // env RoomEnvironment sáng làm phản xạ át map khuếch tán. Sửa:
+  // sọc THƯA + KHÔNG chồng (bước 4 px: 1 px rãnh tối + 1 px vệt sáng
+  // + 2 px nền — vân chải thấy được khi phóng to, không chìm khi thu
+  // nhỏ); nền tối hơn (#757c85, luminance ≈ 0,20); chữ TO HƠN (84 px)
+  // với 2 lớp lệch 4 px đậm hơn (tối 0,95 + sáng 0,85) để đọc được
+  // khi phóng to; metalness hạ 0,55 → 0,35 để map khuếch tán đọc
+  // được thay vì bị phản xạ át (xem lidTopMat/lidBottomMat).
+  ctx.fillStyle = '#757c85';
   ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 420; i++) {
-    const y = (i * 1.22) % 512;
-    const thick = 1 + (i % 3 === 0 ? 2 : i % 2);
-    ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(38,46,56,0.45)';
-    ctx.fillRect(0, y, 512, thick);
+  for (let y = 0; y < 512; y += 4) {
+    ctx.fillStyle = 'rgba(28,36,46,0.6)';
+    ctx.fillRect(0, y, 512, 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, y + 2, 512, 1);
   }
   // Viền trong của nắp (đường lõm quanh mép)
   ctx.strokeStyle = 'rgba(38,46,56,0.85)';
@@ -2229,13 +2232,17 @@ function createFloorOutletLidTexture(withText = true): THREE.CanvasTexture {
   ctx.lineWidth = 2;
   ctx.strokeRect(19, 19, 474, 474);
   if (withText) {
-    // Chữ SINOAMIGO khắc chìm ở giữa nắp: bóng đổ dưới + sáng trên = lõm
+    // Chữ SINOAMIGO khắc chìm ở giữa nắp: bóng đổ dưới + sáng trên = lõm.
+    // SỬA VÒNG 8: chữ 72 px (từ 64 px), 2 lớp lệch 4 px đậm hơn để đọc
+    // được khi phóng to (vòng 7: chữ 64 px lệch 2 px vẫn nhòe). 84 px
+    // đã thử nhưng rộng ~551 px, vượt canvas 512 px nên bị cắt 2 đầu
+    // (đo bằng PIL) — 72 px rộng ~472 px, vừa khung.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 64px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.font = '700 72px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.fillText('SINOAMIGO', 256, 248);
-    ctx.fillStyle = 'rgba(38,46,56,0.9)';
+    ctx.fillStyle = 'rgba(14,21,30,0.95)';
     ctx.fillText('SINOAMIGO', 256, 244);
     // Tab bật ở mép trước (dưới canvas = phía trước khi nhìn từ bàn):
     // hình chữ nhật nhỏ + mũi tên tam giác chỉ xuống (bấm để bật nắp).
@@ -2500,18 +2507,25 @@ export function buildFloorOutletGroup(): FloorOutletBuild {
   // với mặt thép trơn của hộp (khe 0,6 mm cũ thua độ chính xác depth
   // ở xa, nhất là trên SwiftShader — mặt vân bị hộp thép trơn che mất
   // nên nắp đọc như tấm xám trơn cả 2 mặt).
+  // SỬA VÒNG 8: metalness 0,55 → 0,35 + roughness 0,38 → 0,42 (env
+  // RoomEnvironment sáng + metalness cao làm phản xạ át map khuếch tán
+  // nên vân/chữ chìm — vòng 3 vẫn xám phẳng); DoubleSide để mặt vân
+  // luôn vẽ/bấm được cả khi nắp mở dựng đứng (mặt úp xuống sau vẫn
+  // trúng tia từ camera trước).
   const lidTopMat = new THREE.MeshStandardMaterial({
     map: createFloorOutletLidTexture(true),
-    roughness: 0.38,
-    metalness: 0.55,
+    roughness: 0.42,
+    metalness: 0.35,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
   const lidBottomMat = new THREE.MeshStandardMaterial({
     map: createFloorOutletLidTexture(false),
-    roughness: 0.38,
-    metalness: 0.55,
+    roughness: 0.42,
+    metalness: 0.35,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
@@ -2545,12 +2559,19 @@ export function buildFloorOutletGroup(): FloorOutletBuild {
   // lẫn lúc mở; lọc bấm cho qua nhờ cờ isFloorOutletLidHitProxy
   // (xem isPreciselyPickableHit). Nằm trong lidPivot nên tag
   // 'floor-outlet-lid' của pivot vẫn bắt được khi raycast đi lên.
+  // SỬA VÒNG 8 (lỗi phụ Preview vòng 7 — bấm nắp đang dựng đứng KHÔNG
+  // đóng được, phải bấm vào mặt ổ cắm): proxy mặc định FrontSide nên
+  // khi nắp mở (pivot xoay −1,85 rad) mặt proxy quay xuống–sau, bị
+  // backface-culling trước camera trước — tia xuyên qua proxy tới thân
+  // ổ (part 'floor-outlet', chỉ hiện thông tin, không đóng nắp).
+  // DoubleSide để proxy 18×18 cm bấm được cả khi nắp đang mở.
   const lidHitProxy = new THREE.Mesh(
     new THREE.PlaneGeometry(0.18, 0.18),
     new THREE.MeshBasicMaterial({
       transparent: true,
       opacity: 0,
       depthWrite: false,
+      side: THREE.DoubleSide,
     }),
   );
   lidHitProxy.name = 'FloorOutletLidHitProxy';

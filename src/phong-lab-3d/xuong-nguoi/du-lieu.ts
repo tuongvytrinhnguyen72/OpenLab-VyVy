@@ -452,19 +452,27 @@ const FLOOR_OUTLET_CLEAR_M = 0.55;
 
 /** Khối bàn + kệ 2 bên + tủ dưới kệ (m) — chân đế không được lăn vào. */
 const BENCH_BLOCK = {
-  minX: -1.9,
-  maxX: 1.9,
-  // SỬA VÒNG 6 (lỗi Preview vòng 5 — kéo xương 1 lần rồi nằm SAU TỦ
-  // KÍNH, bị tủ che một phần, không tái hiện được): trước đây minZ = 0
-  // nên dải sàn SAU BÀN (z từ −3,42 tới 0, giữa bàn và vách sau) vẫn
-  // cho lăn — xương lăn vào đó thì từ góc nhìn mặc định bị bàn + tủ
-  // kính 2 tầng trên bàn che khuất, học sinh không với tới được. Giờ
-  // khối cấm kéo dài tới vách sau (minZ = −3,42, bằng giới hạn sàn)
-  // nên xương chỉ lăn được ở sàn trống nhìn thấy được, không đi sau
-  // tủ/bàn nữa. Tủ kính đặt TRÊN bàn tại (0; −0,68) nên nằm trong
-  // khối cấm này.
+  // SỬA VÒNG 8 (lỗi Preview vòng 7 — kéo CHẬM thì xương không dừng đúng
+  // chỗ: thả ở sàn trống giữa phòng (0; 1,5) mà xương dừng ở (2,23; 1,5)
+  // trước tủ phải; kéo chậm sang trái thì xương NHẢY LÊN NÓC TỦ PHẢI):
+  // khối cũ (±1,9 × [−3,42; 2,1]) sai cả 2 đầu. Đo lại từ mesh thật
+  // (khung-nhin-phong-lab-3d.tsx): bàn 2,40 × 0,75 m tại z = 0 → mép
+  // trước z = 0,375; kệ gỗ 2 bên: mặt 0,92 × 0,68 m tại x = ±1,72,
+  // z = −0,1 → x tới ±2,18, z tới 0,24; tủ dưới kệ: thân 0,88 × 0,64 m
+  // ĐỨNG TỚI SÀN (y = 0) tại x = ±1,72, z = −0,1 → x tới ±2,16,
+  // z ∈ [−0,42; 0,22]. maxZ = 2,1 cấm cả sàn trống TRƯỚC bàn nên xương
+  // không bao giờ tới được giữa phòng (kẹp đẩy ra mép x = 2,23 trước
+  // tủ phải — đúng điểm dừng ở Preview); còn maxX = ±1,9 hẹp hơn tủ
+  // thật nên bánh xe ở x = 2,23 lấn vào dấu chân tủ → chân đế giao
+  // với thân tủ, trông như xương đứng trên nóc tủ. Khối mới ôm đúng
+  // dấu chân đồ nội thất (±2,2 × [−3,42; 0,4]): sàn trống trước bàn
+  // (z ≥ 0,73, tính cả bán kính chân đế 0,33) lăn tự do, tủ/kệ/bàn
+  // vẫn cấm. minZ = −3,42 GIỮ NGUYÊN (vòng 6: dải sau bàn bị tủ
+  // kính che, xương không lăn vào).
+  minX: -2.2,
+  maxX: 2.2,
   minZ: -3.42,
-  maxZ: 2.1,
+  maxZ: 0.4,
 } as const;
 
 /**
@@ -496,10 +504,11 @@ export function computeSkeletonDefaultPosition(): {
  *
  * SỬA (phản hồi của Tran 15:57 +07 ngày 2026-12-05: kéo xương "hơi
  * giật"): trước đây chỉ kiểm tra tâm có trong khối bàn THÔ không — tâm
- * ở z = 2,15 (ngoài khối bàn) được coi là "sạch" nên giữ nguyên, nhưng
- * vừa chạm z = 2,10 thì bị đẩy vọt tới z = 2,43 (mép bàn + bán kính đế)
- * — nhảy lùi 0,33 m trong 1 bước kéo. Giờ khối cấm đã nở sẵn 0,33 m
- * nên vị trí kẹp dịch liên tục theo tay, tới mép là dừng, không nhảy.
+ * ở z = 0,45 (ngoài khối bàn, mép trước z = 0,4) được coi là "sạch"
+ * nên giữ nguyên, nhưng vừa chạm z = 0,40 thì bị đẩy vọt tới z = 0,73
+ * (mép bàn + bán kính đế) — nhảy lùi 0,33 m trong 1 bước kéo. Giờ
+ * khối cấm đã nở sẵn 0,33 m nên vị trí kẹp dịch liên tục theo tay,
+ * tới mép là dừng, không nhảy.
  */
 export function isSkeletonFloorPositionClearOfBench(x: number, z: number): boolean {
   return (

@@ -250,43 +250,46 @@ function testNearRay(): void {
 
 function testFloorClamp(): void {
   console.log('D. Kẹp vị trí sàn theo mép đi vào (không nhảy xuyên bàn):');
-  // Kéo vào giữa bàn từ phía TRƯỚC (đang đứng ở z = 2,5, kéo tới z = 1,0):
-  // phải dừng ở mép trước (z = 2,1 + 0,33 = 2,43), không nhảy sang mép
-  // sau (z = -0,33) như hành vi cũ (cạnh gần nhất với vị trí kéo).
-  const fromFront = clampSkeletonFloorPosition(0, 1.0, 0, 2.5);
+  // Kéo vào giữa bàn từ phía TRƯỚC (đang đứng ở (1,0; 2,5), kéo tới
+  // (1,0; 0)): phải dừng ở mép trước (z = 0,4 + 0,33 = 0,73), không
+  // nhảy sang mép sau như hành vi cũ (cạnh gần nhất với vị trí kéo).
+  // (Vòng 8: mép trước cũ z = 2,43 — khối cũ maxZ = 2,1 cấm cả sàn
+  // trống trước bàn; khối mới maxZ = 0,4 ôm đúng mép trước bàn.)
+  const fromFront = clampSkeletonFloorPosition(1.0, 0.0, 1.0, 2.5);
   check(
-    'D1. Kéo vào bàn từ phía trước → dừng ở mép trước (z ≈ 2,43)',
-    approx(fromFront.z, 2.43, 0.001) && approx(fromFront.x, 0, 0.001),
+    'D1. Kéo vào bàn từ phía trước → dừng ở mép trước (z ≈ 0,73)',
+    approx(fromFront.z, 0.73, 0.001) && approx(fromFront.x, 1.0, 0.001),
     `got=(${fromFront.x}, ${fromFront.z})`,
   );
   // Kéo vào từ phía TRÁI (đang đứng x = -2,5): dừng ở mép trái.
-  const fromLeft = clampSkeletonFloorPosition(0, 1.0, -2.5, 1.0);
+  const fromLeft = clampSkeletonFloorPosition(0, 0.0, -2.5, 0.0);
   check(
-    'D2. Kéo vào bàn từ phía trái → dừng ở mép trái (x ≈ -2,23)',
-    approx(fromLeft.x, -2.23, 0.001) && approx(fromLeft.z, 1.0, 0.001),
+    'D2. Kéo vào bàn từ phía trái → dừng ở mép trái (x ≈ -2,53)',
+    approx(fromLeft.x, -2.53, 0.001) && approx(fromLeft.z, 0.0, 0.001),
     `got=(${fromLeft.x}, ${fromLeft.z})`,
   );
-  // Kéo vào từ phía SAU (đang đứng z = -1,0): dải sau bàn giờ BỊ CẤM
-  // (sửa vòng 6 — xương lăn vào đó thì bị bàn + tủ kính che khuất),
-  // nên không dừng ở mép sau nữa mà đẩy ra mép bên gần nhất (x ≈
-  // -2,23, trái thắng khi hòa vì xét trái trước).
-  const fromBack = clampSkeletonFloorPosition(0, 1.0, 0, -1.0);
+  // Kéo vào từ phía SAU (đang đứng (1,0; −1,0) trong dải sau bàn bị
+  // cấm — sửa vòng 6: xương lăn vào đó thì bị bàn + tủ kính che
+  // khuất): mép phải gần vị trí đang đứng nhất (1,2 m) → đẩy ra mép
+  // phải (x ≈ 2,53).
+  const fromBack = clampSkeletonFloorPosition(1.0, 0.0, 1.0, -1.0);
   check(
-    'D3. Kéo vào bàn từ phía sau (dải sau bàn bị cấm) → đẩy ra mép trái (x ≈ -2,23)',
-    approx(fromBack.x, -2.23, 0.001) && approx(fromBack.z, 1.0, 0.001),
+    'D3. Kéo vào bàn từ phía sau (dải sau bàn bị cấm) → đẩy ra mép phải gần nhất (x ≈ 2,53)',
+    approx(fromBack.x, 2.53, 0.001) && approx(fromBack.z, 0.0, 0.001),
     `got=(${fromBack.x}, ${fromBack.z})`,
   );
-  // Không truyền vị trí trước (đặt mới): đẩy ra mép trước (z ≈ 2,43)
-  // — mép sau không còn là lựa chọn vì dải sau bàn bị cấm.
-  const noPrev = clampSkeletonFloorPosition(0, 1.0);
+  // Không truyền vị trí trước (đặt mới): đẩy ra mép trước (z ≈ 0,73)
+  // — mép trước gần điểm đặt nhất.
+  const noPrev = clampSkeletonFloorPosition(1.0, 0.0);
   check(
-    'D4. Không có vị trí trước → đẩy ra mép trước (z ≈ 2,43)',
-    approx(noPrev.z, 2.43, 0.001) && approx(noPrev.x, 0, 0.001),
+    'D4. Không có vị trí trước → đẩy ra mép trước (z ≈ 0,73)',
+    approx(noPrev.z, 0.73, 0.001) && approx(noPrev.x, 1.0, 0.001),
     `got=(${noPrev.x}, ${noPrev.z})`,
   );
   // Kéo liên tục từ trước bàn vào giữa bàn: mỗi bước kẹp chỉ dịch tối
   // đa ~1 bước (0,05 m), không có bước nhảy lớn (hành vi cũ nhảy
-  // 2,43 → -0,33 trong 1 bước khi qua giữa bàn).
+  // 2,43 → -0,33 trong 1 bước khi qua giữa bàn; vòng 8: tới mép trước
+  // z = 0,73 là dừng, không nhảy).
   let prevX = 0;
   let prevZ = 3.0;
   let maxStep = 0;
