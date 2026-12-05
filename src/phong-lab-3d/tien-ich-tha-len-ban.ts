@@ -158,8 +158,18 @@ export function resolveSpawnPosition(
  * ở giữa bàn dài 3,3 m — nhìn từ góc rộng mặc định thì chỉ là một cụm
  * chấm nhỏ, nhãn 2D chồng nhau nên hệ chống đè nhãn xếp chúng thành
  * cột dọc. Sửa đúng gốc: vị trí xin ban đầu phải rải KHẮP bàn ngay từ
- * đầu (x từ −1,35 tới 1,05; z từ −0,5 tới 0,5), resolveSpawnPosition
+ * đầu (x từ −0,85 tới 0,85; z từ −0,38 tới 0,38), resolveSpawnPosition
  * chỉ còn là lưới an toàn tránh chồng món đã có.
+ *
+ * SỬA VÒNG 7 (lỗi Preview vòng 6 — 2 món đặt bằng nút rơi lên nóc
+ * 2 tủ vật phẩm hai bên): ô lưới cũ trải x tới ±1,35 — VƯỢT mặt bàn
+ * chính (bàn gỗ 2,00 × 1,00 m, giới hạn đặt X ∈ [−0,94; 0,94],
+ * Z ∈ [−0,46; 0,46], xem BENCH_LIMIT_X/Z trong
+ * khung-nhin-phong-lab-3d.tsx) nên ô x = ±1,05/±1,35 nằm trên Kệ gỗ
+ * 2 tầng Trái/Phải (X ∈ [−1,94; −1,10] & [1,10; 1,94]) — món đặt
+ * vào đó đứng trên nóc tủ thay vì mặt bàn. Ô mới chỉ lấy trong mặt
+ * bàn giữa (|x| ≤ 0,85, |z| ≤ 0,38, chừa biên cho món rộng 10–25 cm),
+ * không bao giờ chạm tới kệ/tủ hai bên.
  *
  * Thứ tự 15 ô cố định: 2 ô liên tiếp luôn cách nhau ≥ 0,5 m nên 4 món
  * đặt liên tiếp không bao giờ rơi vào cùng một góc bàn; ô lấy theo
@@ -167,21 +177,21 @@ export function resolveSpawnPosition(
  * về ô đầu (lúc đó resolveSpawnPosition sẽ đẩy ra chỗ trống).
  */
 const BENCH_GRID_CELLS: ReadonlyArray<readonly [number, number]> = [
-  [-0.15, 0.0],
-  [1.05, 0.0],
-  [-1.35, 0.0],
-  [0.45, 0.5],
-  [-0.75, -0.5],
-  [0.45, -0.5],
-  [-1.35, 0.5],
-  [1.05, -0.5],
-  [-0.75, 0.5],
-  [-0.15, 0.5],
-  [1.05, 0.5],
-  [-1.35, -0.5],
-  [-0.75, 0.0],
+  [-0.85, 0.0],
+  [0.85, 0.0],
+  [0.0, 0.38],
+  [-0.45, -0.38],
+  [0.45, 0.38],
+  [-0.85, 0.38],
+  [0.85, -0.38],
+  [0.0, -0.38],
+  [-0.45, 0.38],
+  [0.45, -0.38],
+  [-0.85, -0.38],
+  [0.85, 0.38],
+  [0.0, 0.0],
+  [-0.85, 0.0],
   [0.45, 0.0],
-  [-0.15, -0.5],
 ];
 
 /** Ô lưới bàn cho lần đặt thứ `instanceIndex` (đặt bằng nút danh mục). */

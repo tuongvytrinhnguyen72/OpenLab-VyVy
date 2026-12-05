@@ -19,6 +19,9 @@ import * as THREE from 'three';
  * - `tongsHitProxy`: hitbox kẹp gắp kim loại dài 22 cm (đợt 2026-12-04,
  *   việc 2 — 2 càng thép chỉ dày 6 mm, không có hit-proxy thì gần như
  *   không bấm/kéo được kẹp, nhất là trên cảm ứng).
+ * - `isFloorOutletLidHitProxy`: hitbox nắp ổ điện âm sàn 18×18 cm
+ *   (đợt sửa 7, 2026-12-05 — nắp thật chỉ 12×12 cm, bấm ở góc mặc
+ *   định quá khó; proxy vô hình ôm trọn nắp + biên 3 cm).
  */
 export function isPreciselyPickableHit(hit: THREE.Intersection): boolean {
   const obj = hit.object;
@@ -45,6 +48,7 @@ export function isPreciselyPickableHit(hit: THREE.Intersection): boolean {
     obj.userData?.robervalWeightHitProxy === true ||
     obj.userData?.momentWeightHitProxy === true ||
     obj.userData?.tongsHitProxy === true ||
+    obj.userData?.isFloorOutletLidHitProxy === true ||
     obj.userData?.isNaClFlaskStopperHitProxy === true ||
     obj.userData?.isO2FlaskHitProxy === true ||
     obj.userData?.isO2FlaskStopperHitProxy === true

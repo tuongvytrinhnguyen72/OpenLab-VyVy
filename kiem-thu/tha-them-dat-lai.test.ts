@@ -414,6 +414,27 @@ function testCatalogButtonSpread(): void {
     minCellStep >= 0.5,
     `bước lưới nhỏ nhất ${minCellStep.toFixed(3)} m`,
   );
+  // Đợt sửa 7 (lỗi Preview vòng 6 — 2 món đặt bằng nút rơi lên nóc
+  // 2 tủ vật phẩm hai bên): mọi ô lưới phải nằm trong MẶT BÀN GIỮA
+  // (bàn gỗ 2,00 × 1,00 m: |x| ≤ 0,94, |z| ≤ 0,46), không chạm tới
+  // Kệ gỗ 2 tầng Trái/Phải (|x| ≥ 1,10).
+  const allCells = Array.from({ length: 15 }, (_, i) =>
+    computeBenchGridCell(i),
+  );
+  check(
+    'F6. Cả 15 ô lưới đều trong mặt bàn giữa (|x| ≤ 0,94, |z| ≤ 0,46)',
+    allCells.every((c) => Math.abs(c[0]) <= 0.94 && Math.abs(c[2]) <= 0.46),
+    `ô xa nhất: x=${Math.max(...allCells.map((c) => Math.abs(c[0])))} z=${Math.max(...allCells.map((c) => Math.abs(c[2])))}`,
+  );
+  check(
+    'F7. Không ô lưới nào chạm Kệ gỗ/tủ hai bên (|x| < 1,10)',
+    allCells.every((c) => Math.abs(c[0]) < 1.1),
+  );
+  check(
+    'F8. Cả 4 món đặt bằng nút đều dừng trên MẶT BÀN GIỮA (không lên nóc tủ)',
+    placed.every((p) => Math.abs(p[0]) <= 0.94 && Math.abs(p[2]) <= 0.46),
+    `vị trí: ${placed.map((p) => `(${p[0]}, ${p[2]})`).join(' ')}`,
+  );
 }
 
 function approx(a: number, b: number, eps = 1e-6): boolean {

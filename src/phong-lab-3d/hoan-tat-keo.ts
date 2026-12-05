@@ -46,13 +46,24 @@ export function computePointerupDropXZ(
  *   bị thân vật thắng vành vì tia ngắm vành hay chạm mép thân trước).
  * - Chế độ khác: chỉ bắt vành khi tia chạm vành TRƯỚC thân vật (giữ sửa
  *   3.3, LỖI 1b — tránh kéo thân vật bị nhận thành kéo vòng).
+ * - `preferRing` (đợt sửa 7, lỗi Preview vòng 6 — kéo vòng xanh của bộ
+ *   xương bị đường kéo lăn cướp): vòng xương nằm trên SÀN, tia ngắm cung
+ *   xa của vòng luôn xuyên qua thân xương trước (thân cao ~1,8 m) nên
+ *   luật 3.3 không bao giờ cho vòng thắng ở chế độ thường. Khi tia đã
+ *   được xác nhận nằm trong dải vành bằng hình học giải tích TRÊN ĐÚNG
+ *   MẶT PHẲNG VÒNG (sàn y = 0 cho xương) thì vòng thắng bất kể khoảng
+ *   cách chạm thân — dải hẹp (0,7–1,3 lần bán kính, xem khối kiểm tra
+ *   vòng) đã loại tia ngắm thân (giao với mặt sàn nằm trong hoặc ngoài
+ *   dải).
  */
 export function shouldGrabRotateRing(
   ringHitDistance: number | null,
   bodyHitDistance: number | null,
   toolMode: string,
+  preferRing = false,
 ): boolean {
   if (ringHitDistance === null) return false;
+  if (preferRing) return true;
   if (bodyHitDistance === null) return true;
   if (toolMode === 'rotate') return true;
   return ringHitDistance < bodyHitDistance;

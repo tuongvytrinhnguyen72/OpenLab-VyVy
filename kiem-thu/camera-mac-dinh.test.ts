@@ -194,9 +194,25 @@ function testCameraPresets(): void {
     `default z=${presetDefault.position[2]} — bench-close z=${bench.position[2]}`,
   );
   check(
-    'D6. Độ nhạy kéo xoay camera giảm còn 0,55 (mặc định three.js là 1,0)',
-    approx(ORBIT_ROTATE_SPEED, 0.55) && ORBIT_ROTATE_SPEED < 1.0,
+    'D6. Độ nhạy kéo xoay camera giảm còn 0,22 (mặc định three.js là 1,0)',
+    approx(ORBIT_ROTATE_SPEED, 0.22) && ORBIT_ROTATE_SPEED < 1.0,
     `ORBIT_ROTATE_SPEED=${ORBIT_ROTATE_SPEED}`,
+  );
+  // Đợt sửa 7: công thức three.js r186 — góc xoay = 2π × Δx / chiều
+  // cao canvas × rotateSpeed. Kéo ngang 250 px phải xoay ≤ ~45°
+  // (0,785 rad) ở mọi chiều cao canvas thường gặp (450–900 px).
+  const dragPx = 250;
+  const angleAt450 = (2 * Math.PI * dragPx) / 450 * ORBIT_ROTATE_SPEED;
+  const angleAt900 = (2 * Math.PI * dragPx) / 900 * ORBIT_ROTATE_SPEED;
+  check(
+    'D7. Kéo ngang 250 px xoay ≤ ~45° trên canvas cao 450 px (khung Preview ngắn)',
+    angleAt450 <= 0.785,
+    `góc=${((angleAt450 * 180) / Math.PI).toFixed(1)}°`,
+  );
+  check(
+    'D8. Kéo ngang 250 px vẫn xoay đủ cảm nhận (> 15°) trên canvas cao 900 px',
+    angleAt900 > (15 * Math.PI) / 180,
+    `góc=${((angleAt900 * 180) / Math.PI).toFixed(1)}°`,
   );
 }
 

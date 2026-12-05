@@ -28,6 +28,11 @@
  *     pointermove → pointerup: bấm nhẹ = chọn thẻ; kéo = lăn; không
  *     cần Shift; Shift + kéo / chế độ Xoay = xoay).
  *  E. Dải sau bàn bị cấm (vòng 6 — xương không lăn vào sau tủ kính).
+ *  F. Đường kéo CHUNG ds (đợt sửa 7 — bỏ đường kéo riêng, xương lăn
+ *     như dụng cụ thường): kéo tốc độ thường bám tay; kéo chậm mượt,
+ *     thả dừng đúng chỗ, y không đổi; vòng xanh chỉ xoay (mặt phẳng
+ *     sàn y = 0, không phải mặt bàn); chạm nhẹ vẫn mở thẻ, đang kéo
+ *     thì không mở thẻ nhầm.
  */
 
 import * as THREE from 'three';
@@ -37,6 +42,7 @@ import {
   isSkeletonBasePartName,
 } from '../src/nghiep-vu/keo-xuong-nguoi';
 import {
+  classifySkeletonPointerEnd,
   isSkeletonRollDragGesture,
   skeletonPointerDown,
   skeletonPointerMove,
@@ -45,8 +51,14 @@ import {
 import {
   computeSkeletonDefaultPosition,
   isSkeletonFloorPositionClearOfBench,
+  SKELETON_POSITION_Y_M,
 } from '../src/phong-lab-3d/xuong-nguoi/du-lieu';
+import { BENCH_SURFACE_Y } from '../src/phong-lab-3d/dong-co-moi-truong-phong-lab';
 import { getDefaultCameraView } from '../src/phong-lab-3d/goc-nhin-mac-dinh';
+import {
+  analyticRingHitM,
+  shouldGrabRotateRing,
+} from '../src/phong-lab-3d/hoan-tat-keo';
 
 let failures = 0;
 let checks = 0;
@@ -338,12 +350,169 @@ function testStripBehindBenchBlocked(): void {
   );
 }
 
+function testSharedDragPath(): void {
+  console.log(
+    'F. Đường kéo CHUNG ds (đợt sửa 7 — bỏ đường kéo riêng):',
+  );
+  // F1. Kéo tốc độ thường vào thân xương: xương bám đúng tay — mỗi
+  // bước đích = điểm sàn dưới tay + offset bấm (sai số < 5 cm), y
+  // luôn là cao độ sàn (SKELETON_POSITION_Y_M, world y = 0).
+  const startX = 6.6;
+  const startZ = -3.3;
+  const grab = computeSkeletonGrabOffset(startX, startZ, 6.6, -3.25);
+  const floorSteps: Array<[number, number]> = [
+    [6.3, -2.9],
+    [6.0, -2.5],
+    [5.7, -2.1],
+    [5.4, -1.7],
+  ];
+  let prevX = startX;
+  let prevZ = startZ;
+  let followsPointer = true;
+  let maxStepJump = 0;
+  for (const [fx, fz] of floorSteps) {
+    const target = computeSkeletonDragTarget(
+      fx,
+      fz,
+      grab.offsetX,
+      grab.offsetZ,
+      prevX,
+      prevZ,
+    );
+    const err = Math.hypot(
+      target.x - (fx + grab.offsetX),
+      target.z - (fz + grab.offsetZ),
+    );
+    const stepJump = Math.hypot(target.x - prevX, target.z - prevZ);
+    maxStepJump = Math.max(maxStepJump, stepJump);
+    if (err >= 0.05) followsPointer = false;
+    prevX = target.x;
+    prevZ = target.z;
+  }
+  check(
+    'F1. Kéo tốc độ thường: xương bám tay từng bước (sai số < 5 cm)',
+    followsPointer,
+    `đích cuối=(${prevX.toFixed(3)}, ${prevZ.toFixed(3)})`,
+  );
+  check(
+    'F2. Kéo tốc độ thường: không nhảy vọt giữa các bước (< 0,6 m/bước)',
+    maxStepJump < 0.6,
+    `nhảy lớn nhất=${maxStepJump.toFixed(3)} m`,
+  );
+  check(
+    'F3. Y xương LUÔN cố định ở mặt sàn (không lên nóc tủ)',
+    SKELETON_POSITION_Y_M === -0.82 &&
+      BENCH_SURFACE_Y + SKELETON_POSITION_Y_M === 0,
+    `state y=${SKELETON_POSITION_Y_M}, world y=${BENCH_SURFACE_Y + SKELETON_POSITION_Y_M}`,
+  );
+  // F4. Kéo chậm từng bước nhỏ (5 cm/bước): lăn mượt, thả dừng đúng
+  // chỗ — đích cuối = điểm thả đã kẹp (sai số < 1 cm).
+  let slowX = startX;
+  let slowZ = startZ;
+  let smooth = true;
+  let prevSlowX = startX;
+  let prevSlowZ = startZ;
+  for (let i = 1; i <= 10; i++) {
+    const fx = startX - i * 0.05;
+    const fz = startZ + i * 0.05;
+    const target = computeSkeletonDragTarget(
+      fx,
+      fz,
+      grab.offsetX,
+      grab.offsetZ,
+      prevSlowX,
+      prevSlowZ,
+    );
+    const stepJump = Math.hypot(
+      target.x - prevSlowX,
+      target.z - prevSlowZ,
+    );
+    if (stepJump > 0.1) smooth = false;
+    prevSlowX = target.x;
+    prevSlowZ = target.z;
+    slowX = target.x;
+    slowZ = target.z;
+  }
+  check(
+    'F4. Kéo chậm 10 bước × 5 cm: lăn mượt, không giật (mỗi bước ≤ 10 cm)',
+    smooth,
+    `đích cuối=(${slowX.toFixed(3)}, ${slowZ.toFixed(3)})`,
+  );
+  check(
+    'F5. Thả sau kéo chậm: dừng đúng chỗ thả đã kẹp (sai số < 1 cm)',
+    Math.abs(slowX - (startX - 0.5 + grab.offsetX)) < 0.01 &&
+      Math.abs(slowZ - (startZ + 0.5 + grab.offsetZ)) < 0.01,
+    `đích=(${slowX.toFixed(3)}, ${slowZ.toFixed(3)})`,
+  );
+  // F6. Vòng xanh: tia ngắm cung xa của vòng (qua chân đế) — kiểm tra
+  // giải tích TRÊN MẶT SÀN (y = 0) cho radial trong dải hẹp
+  // 0,7–1,3 lần bán kính; kiểm tra cũ trên mặt bàn (y = 0,82) cho
+  // radial SAI hẳn (đây là lỗi vòng 6: vòng không bắt được).
+  const ringRadiusM = 0.29;
+  const centerX = 6.6;
+  const centerZ = -3.3;
+  const camPos = new THREE.Vector3(6.6, 2.0, 0.5);
+  const farArc = new THREE.Vector3(centerX, 0, centerZ - ringRadiusM);
+  const ringRay = new THREE.Ray();
+  ringRay.origin.copy(camPos);
+  ringRay.direction.copy(farArc).sub(camPos).normalize();
+  const onFloor = analyticRingHitM(ringRay, centerX, centerZ, 0);
+  const onBench = analyticRingHitM(ringRay, centerX, centerZ, 0.82);
+  check(
+    'F6. Tia ngắm cung xa vòng: mặt sàn y = 0 cho radial đúng trong dải 0,7–1,3× bán kính',
+    onFloor !== null &&
+      onFloor.radialM >= 0.7 * ringRadiusM &&
+      onFloor.radialM <= 1.3 * ringRadiusM,
+    `radial sàn=${onFloor?.radialM.toFixed(3)} m`,
+  );
+  check(
+    'F7. Cùng tia đó trên mặt bàn y = 0,82: radial SAI ngoài dải (lỗi cũ)',
+    onBench === null ||
+      onBench.radialM < 0.7 * ringRadiusM ||
+      onBench.radialM > 1.3 * ringRadiusM,
+    `radial bàn=${onBench?.radialM.toFixed(3)} m`,
+  );
+  // F8. Ưu tiên vòng cho xương: tia tới cung xa chạm chân đế TRƯỚC
+  // (bodyHit 4,22 m < ringHit 4,55 m) nhưng vòng vẫn thắng khi đã xác
+  // nhận nằm trong dải vành sàn; không ưu tiên thì thân thắng (lỗi cũ).
+  const ringHitDistance = ringRay.origin.distanceTo(farArc);
+  const bodyHitDistance = 4.22;
+  check(
+    'F8. Xương + tia trong dải vành sàn → kéo vòng = XOAY (thắng cả khi thân gần hơn)',
+    shouldGrabRotateRing(ringHitDistance, bodyHitDistance, 'translate', true) ===
+      true &&
+      shouldGrabRotateRing(ringHitDistance, bodyHitDistance, 'translate', false) ===
+        false,
+    `vòng=${ringHitDistance.toFixed(2)} m, thân=${bodyHitDistance} m`,
+  );
+  // F9. Phân loại lúc nhả tay trong thế giới đường chung ds: đang kéo
+  // (ds.isDragging còn true lúc pointerup chạy trước khối ds) thì
+  // KHÔNG mở thẻ nhầm; chạm nhẹ chưa kéo thì mở thẻ như cũ.
+  check(
+    'F9. Đang kéo qua ds lúc nhả tay → không mở thẻ (none)',
+    classifySkeletonPointerEnd({
+      movedPx: 3,
+      dragHasMoved: false,
+      isDragging: true,
+    }) === 'none',
+  );
+  check(
+    'F10. Chạm nhẹ < 6 px, không kéo → mở thẻ tên + chức năng',
+    classifySkeletonPointerEnd({
+      movedPx: 3,
+      dragHasMoved: false,
+      isDragging: false,
+    }) === 'tap-select',
+  );
+}
+
 async function main(): Promise<void> {
   testGrabOffset();
   testDragTarget();
   testBasePartNames();
   testTapVsDragMachine();
   testStripBehindBenchBlocked();
+  testSharedDragPath();
   console.log(`\nkeo-lan-xuong-nguoi: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

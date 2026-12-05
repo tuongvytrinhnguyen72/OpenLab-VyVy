@@ -13,12 +13,20 @@
  *     có trường hợp không tạo được pendingGrab, orbit không tắt, tay
  *     kéo chỉ xoay camera.
  *
- * Đường kéo RIÊNG này (xem khung-nhin-phong-lab-3d.tsx) khắc phục cả
- * hai: offset tính từ ĐIỂM BẤM THẬT trên xương (hits[0].point) nên
- * xương nằm đúng dưới tay; orbit tắt ngay ở pointerdown; di chuyển
- * tính trên mặt sàn rồi kẹp bằng clampSkeletonFloorPosition (không
- * xuyên bàn/tường, không đè ổ điện, không lăn vào dải sau bàn nơi tủ
- * kính che khuất — sửa vòng 6) + lăn bánh xe theo quãng đường.
+ * Đường kéo CHUNG (pendingGrab/ds, xem khung-nhin-phong-lab-3d.tsx)
+ * đã khắc phục cả hai cho xương: offset tính từ ĐIỂM BẤM THẬT trên
+ * xương (computeSkeletonGrabOffset, dùng trong khối pendingGrab);
+ * di chuyển tính trên mặt sàn rồi kẹp bằng clampSkeletonFloorPosition
+ * (không xuyên bàn/tường, không đè ổ điện, không lăn vào dải sau bàn
+ * nơi tủ kính che khuất — sửa vòng 6) + lăn bánh xe theo quãng đường
+ * (trong khối ds pointermove).
+ *
+ * Đợt sửa 7 (lỗi Preview vòng 6): đường kéo RIÊNG cũ đã BỎ — xương
+ * lăn qua đường chung như dụng cụ thường. Các hàm thuần dưới đây là
+ * toán kéo lăn dùng chung cho đường chung + test mô phỏng chuỗi
+ * pointer (computeSkeletonDragTarget = floorHit + offset rồi kẹp sàn;
+ * giữ lại để test khóa hành vi kéo, dù viewport không gọi trực tiếp
+ * nữa vì khối ds tự kẹp qua clampSkeletonFloorPosition).
  *
  * Quy ước thao tác (đã ghi trong gợi ý dưới bảng xương):
  *  - Kéo bộ xương (thân HOẶC chân đế/trục đứng), không cần Shift →

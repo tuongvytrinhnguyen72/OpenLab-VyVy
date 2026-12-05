@@ -21,6 +21,15 @@
  * thẻ tên/chức năng (đường chạm nhẹ cũ). Nhấp đúp (2 chạm nhẹ cùng
  * vùng trong 400 ms) vẫn tháo rời vùng đó như cũ.
  *
+ * Đợt sửa 7 (lỗi Preview vòng 6 — đường kéo RIÊNG hỏng 4 vòng): xương
+ * KHÔNG còn đường kéo riêng nữa mà lăn qua đường kéo CHUNG pendingGrab
+ * / ds như dụng cụ thường (cùng cơ chế phân biệt bấm/kéo, cùng cách
+ * tắt orbit, cùng cách commit khi thả; phần riêng cho xương — mặt
+ * phẳng sàn, grabOffset từ điểm bấm thật, kẹp sàn, y cố định — đã có
+ * sẵn trong đường chung). Các hàm thuần dưới đây vẫn là luật phân biệt
+ * bấm nhẹ/kéo và máy trạng thái chạm/kéo để test mô phỏng chuỗi
+ * pointer của viewport.
+ *
  * Các quy tắc dưới đây là hàm thuần để test được bằng
  * `npx tsx kiem-thu/keo-lan-xuong-nguoi.test.ts` (mô phỏng đúng chuỗi
  * pointerdown → pointermove → pointerup); khung-nhin-phong-lab-3d.tsx

@@ -351,43 +351,56 @@ function testSkeletonDragRealRay(): void {
 }
 
 function testSkeletonDragWiring(): void {
-  console.log('B4. Nối đường kéo riêng vào viewport (kiểm tra mã nguồn):');
+  console.log(
+    'B4. Nối đường kéo xương vào viewport (kiểm tra mã nguồn — ĐỢT SỬA 7: xương dùng CHUNG đường kéo ds/pendingGrab như dụng cụ thường, đường kéo RIÊNG đã xóa hẳn sau 4 vòng hỏng):',
+  );
   const src = readSrc(
     'src/phong-lab-3d/khung-nhin-phong-lab-3d.tsx',
   );
-  // Chốt bảo vệ orbit trong pointermove PHẢI có activeSkeletonDragRef
-  // (vòng trước thiếu → orbit bật lại giữa chừng → kéo thành xoay).
+  // Đường kéo riêng không còn tồn tại: không còn ref riêng nào của nó.
+  check(
+    'B4a. Đường kéo riêng của xương đã xóa hẳn (không còn activeSkeletonDragRef trong mã nguồn)',
+    !src.includes('activeSkeletonDragRef'),
+  );
+  // Chốt tắt orbit trong pointermove phải bao pendingGrab / trạng thái
+  // kéo chung ds — xương đi qua đó nên orbit tắt suốt lần kéo (vòng 6:
+  // orbit chỉ tắt 1 lần ở pointerdown rồi bật lại giữa chừng → kéo
+  // thành xoay camera).
   const orbitGuardIdx = src.indexOf('Danh sách ở đây PHẢI bao đủ mọi trạng thái kéo');
   const orbitGuard = src.slice(orbitGuardIdx, orbitGuardIdx + 1500);
   check(
-    'B4a. Chốt tắt orbit trong pointermove có activeSkeletonDragRef',
-    orbitGuard.includes('activeSkeletonDragRef.current'),
+    'B4b. Chốt tắt orbit trong pointermove bao trạng thái kéo chung (pendingGrab / dragStateRef.isDragging)',
+    orbitGuard.includes('pendingGrab') &&
+      orbitGuard.includes('dragStateRef.current.isDragging'),
   );
   const cancelIdx = src.indexOf('Bảo vệ tuyệt đối: nếu chuột trái không còn được giữ nhấn');
   const cancelGuard = src.slice(cancelIdx, cancelIdx + 1600);
   check(
-    'B4b. Chốt hủy kéo trong pointermove có activeSkeletonDragRef',
-    cancelGuard.includes('activeSkeletonDragRef.current'),
+    'B4c. Chốt hủy kéo trong pointermove bao trạng thái kéo chung (pendingGrab / dragStateRef.isDragging)',
+    cancelGuard.includes('pendingGrab') &&
+      cancelGuard.includes('dragStateRef.current.isDragging'),
   );
   // Dung sai tia gần áp cho cả chuột (không còn gated touch-only).
   const tolIdx = src.indexOf('findSkeletonRegionNearRay(rt, raycaster.ray, 0.12)');
   const tolBlock = src.slice(Math.max(0, tolIdx - 2200), tolIdx);
   check(
-    'B4c. Tổng hợp hit gần xương không còn giới hạn cảm ứng (chuột cũng được cứu)',
+    'B4d. Tổng hợp hit gần xương không còn giới hạn cảm ứng (chuột cũng được cứu)',
     !tolBlock.includes("e.pointerType === 'touch'") ||
       tolBlock.includes('SỬA VÒNG 5'),
     'xem khối tổng hợp hit ở pointerdown',
   );
-  // Nhánh kéo riêng ở pointerdown: xương + không Shift + không ở chế
-  // độ Xoay bằng chuột → đặt activeSkeletonDragRef, tắt orbit, return.
+  // Xương rơi vào khối pendingGrab chung ở pointerdown: mặt phẳng kéo
+  // là mặt sàn, grabOffset từ ĐIỂM BẤM THẬT (computeSkeletonGrabOffset),
+  // không còn nhánh kéo riêng đặt activeSkeletonDragRef.
   // SỬA VÒNG 6: điều kiện dời vào hàm thuần isSkeletonRollDragGesture
-  // (cham-keo-xuong.ts, có test khóa riêng) để 3 chỗ dùng (chọn hoãn,
-  // nhánh kéo, test) không lệch nhau.
+  // (cham-keo-xuong.ts) để phân biệt chạm nhẹ (hoãn chọn sang
+  // pointerup) với kéo lăn / Shift + kéo xoay.
   const rollSrc = readSrc('src/nghiep-vu/cham-keo-xuong.ts');
   check(
-    'B4d. Nhánh kéo riêng ở pointerdown: xương + !shiftKey + không phải chuột ở chế độ Xoay',
-    src.includes('isSkeletonRollDragGesture({') &&
-      src.includes('activeSkeletonDragRef.current = {') &&
+    'B4e. Xương đi đường kéo chung pendingGrab: mặt sàn + grabOffset từ điểm bấm thật, isSkeletonRollDragGesture phân biệt chạm nhẹ/kéo',
+    src.includes('pendingGrab = {') &&
+      src.includes('computeSkeletonGrabOffset(') &&
+      src.includes('isSkeletonRollDragGesture({') &&
       rollSrc.includes("input.archetype === 'skeleton'") &&
       rollSrc.includes('!input.shiftKey') &&
       rollSrc.includes("input.toolMode === 'rotate'"),
@@ -616,10 +629,14 @@ function testFloorOutletLid(): void {
   // SỬA VÒNG 6: nền đậm thêm (#9aa2ab, sọc tương phản mạnh hơn) + vân
   // dùng chung cho cả mặt dưới nắp (mở nắp vẫn đọc là inox — lỗi
   // Preview vòng 5 là do người kiểm tra thấy mặt dưới trơn khi nắp mở).
+  // SỬA VÒNG 7: nền đậm hơn nữa (#878e98, 420 sọc dày 1–3 px) + mặt
+  // trên/mặt dưới dùng texture RIÊNG (mặt dưới không chữ, tránh chữ
+  // soi gương đọc ngược) + metalness hạ 0,85 → 0,55 để vân không bị
+  // phản xạ át — vì vòng 6 cả hai mặt vẫn trơn trên Preview.
   check(
-    'E2. Vân inox nền đậm (#9aa2ab, sọc tương phản mạnh) để nhìn xa vẫn đọc là kim loại',
-    src.includes("ctx.fillStyle = '#9aa2ab'") &&
-      src.includes('rgba(60,70,84,0.28)') &&
+    'E2. Vân inox nền đậm (#878e98, sọc tương phản mạnh) để nhìn xa vẫn đọc là kim loại; mặt dưới có vân riêng',
+    src.includes("ctx.fillStyle = '#878e98'") &&
+      src.includes('rgba(38,46,56,0.45)') &&
       src.includes('lidBottom'),
   );
   check(

@@ -35,8 +35,18 @@ export function getDefaultCameraView(isPortraitMobile: boolean): DefaultCameraVi
  * chui xuống dưới lọ natri): giảm còn 0,55 để một lần kéo chỉ xoay
  * vừa phải, dễ đoán; nút "Đặt lại góc nhìn" khôi phục góc mặc định khi
  * lỡ xoay quá đà (xem handleFocusCameraPreset 'default').
+ *
+ * SỬA VÒNG 7 (lỗi Preview vòng 6 — 0,55 VẪN quá nhạy: kéo ngang ~250 px
+ * xoay ~90°): truy vết thấy hằng này ĐÃ tới đúng OrbitControls thật
+ * (gán ở khung-nhin-phong-lab-3d.tsx, orbit.rotateSpeed) — vấn đề là
+ * GIÁ TRỊ. Công thức three.js r186: góc xoay = 2π × Δx / chiều cao
+ * canvas × rotateSpeed. Với canvas cao 450–550 px (khung Preview):
+ * 0,55 cho 250 px → 1,57–1,92 rad ≈ 90–110°. Giảm còn 0,22: 250 px →
+ * 0,63–0,77 rad ≈ 36–44° (≤ ~45°), vẫn đủ xoay hết vòng khi kéo dài;
+ * giới hạn cực (min/maxPolarAngle) giữ nguyên nên camera không lật
+ * ngược hay chui xuống dưới bàn.
  */
-export const ORBIT_ROTATE_SPEED = 0.55;
+export const ORBIT_ROTATE_SPEED = 0.22;
 
 /** Các preset góc nhìn của handleFocusCameraPreset (khung-nhin-phong-lab-3d.tsx). */
 export type CameraPreset = 'bench-close' | 'room-overview' | 'default';

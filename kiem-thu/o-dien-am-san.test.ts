@@ -15,7 +15,11 @@ import * as THREE from 'three';
 // --- Shim DOM tối thiểu cho builder (texture canvas) — chỉ dùng trong test Node. ---
 // Ghi lại mọi lần gán fillStyle để test nắp ổ đọc được màu nền vân inox
 // (vòng 6: nền phải đủ tối để không nhầm với tờ giấy trắng).
+// Đợt sửa 7: ghi thêm font + fillText để khóa chữ SINOAMIGO đủ lớn
+// (64 px) ở mặt trên và KHÔNG có chữ ở mặt dưới.
 const recordedFillStyles: string[] = [];
+const recordedFonts: string[] = [];
+const recordedFillTexts: string[] = [];
 function installDomShim(): void {
   const ctxProxy = new Proxy(
     {},
@@ -23,11 +27,20 @@ function installDomShim(): void {
       get(_t, prop) {
         if (prop === 'measureText') return () => ({ width: 42 });
         if (prop === 'canvas') return undefined;
+        if (prop === 'fillText') {
+          return (text: unknown) => {
+            if (typeof text === 'string') recordedFillTexts.push(text);
+            return ctxProxy;
+          };
+        }
         return (..._args: unknown[]) => ctxProxy;
       },
       set(_t, prop, value) {
         if (prop === 'fillStyle' && typeof value === 'string') {
           recordedFillStyles.push(value);
+        }
+        if (prop === 'font' && typeof value === 'string') {
+          recordedFonts.push(value);
         }
         return true;
       },
@@ -218,6 +231,8 @@ function testLidFaces(): void {
     'G. Nắp ổ đọc rõ là tấm kim loại cả khi đóng lẫn khi mở (vòng 6):',
   );
   recordedFillStyles.length = 0;
+  recordedFonts.length = 0;
+  recordedFillTexts.length = 0;
   const build = buildFloorOutletGroup();
   const lidTop = build.lidPivot.getObjectByName('FloorOutletLidTop') as
     | THREE.Mesh
@@ -235,18 +250,18 @@ function testLidFaces(): void {
     | THREE.MeshStandardMaterial
     | undefined;
   check(
-    'G2. Hai mặt nắp dùng CHUNG một texture vân inox (không phải thép trơn)',
-    !!topMat?.map && topMat.map === bottomMat?.map,
-    `topMap=${!!topMat?.map} bottomMap=${!!bottomMat?.map} cùng texture=${topMat?.map === bottomMat?.map}`,
+    'G2. Hai mặt nắp đều có texture vân inox riêng (không phải thép trơn); mặt trên có chữ, mặt dưới chỉ vân',
+    !!topMat?.map && !!bottomMat?.map && topMat.map !== bottomMat?.map,
+    `topMap=${!!topMat?.map} bottomMap=${!!bottomMat?.map} khác texture=${topMat?.map !== bottomMat?.map}`,
   );
   check(
-    'G3. Vật liệu 2 mặt nắp là kim loại (metalness 0,85, roughness 0,32)',
+    'G3. Vật liệu 2 mặt nắp là kim loại nhưng map đọc được (metalness 0,55, roughness 0,38 — vòng 7 hạ từ 0,85 để vân không bị phản xạ át)',
     !!topMat &&
-      approx(topMat.metalness, 0.85) &&
-      approx(topMat.roughness, 0.32) &&
+      approx(topMat.metalness, 0.55) &&
+      approx(topMat.roughness, 0.38) &&
       !!bottomMat &&
-      approx(bottomMat.metalness, 0.85) &&
-      approx(bottomMat.roughness, 0.32),
+      approx(bottomMat.metalness, 0.55) &&
+      approx(bottomMat.roughness, 0.38),
     `top metalness=${topMat?.metalness} bottom metalness=${bottomMat?.metalness}`,
   );
   check(
@@ -258,11 +273,11 @@ function testLidFaces(): void {
     `top rot.x=${lidTop?.rotation.x.toFixed(3)} bottom rot.x=${lidBottom?.rotation.x.toFixed(3)}`,
   );
   check(
-    'G5. Mặt trên nằm trên hộp nắp (y ≈ +0,0046), mặt dưới nằm dưới hộp (y ≈ −0,0046)',
+    'G5. Mặt trên nằm trên hộp nắp (y ≈ +0,0055), mặt dưới nằm dưới hộp (y ≈ −0,0055) — nhô 1,5 mm chống z-fighting (vòng 7)',
     !!lidTop &&
-      approx(lidTop.position.y, 0.0046, 0.0001) &&
+      approx(lidTop.position.y, 0.0055, 0.0001) &&
       !!lidBottom &&
-      approx(lidBottom.position.y, -0.0046, 0.0001),
+      approx(lidBottom.position.y, -0.0055, 0.0001),
     `top y=${lidTop?.position.y} bottom y=${lidBottom?.position.y}`,
   );
   // Màu nền vân inox: lần fillStyle đầu tiên trong texture là màu nền
@@ -296,6 +311,45 @@ function testLidFaces(): void {
     'G7. Mở nắp thì mặt dưới ngửa lên trước (pháp tuyến y > 0,2 và z > 0,8)',
     bottomNormal.y > 0.2 && bottomNormal.z > 0.8,
     `pháp tuyến=(${bottomNormal.x.toFixed(2)}, ${bottomNormal.y.toFixed(2)}, ${bottomNormal.z.toFixed(2)})`,
+  );
+  // Đợt sửa 7: mặt vân có polygonOffset để không bị hộp thép trơn
+  // che mất (z-fighting, nhất là trên SwiftShader).
+  check(
+    'G8. Hai mặt vân bật polygonOffset (factor −2) chống z-fighting với hộp nắp',
+    !!topMat?.polygonOffset &&
+      topMat.polygonOffsetFactor === -2 &&
+      !!bottomMat?.polygonOffset &&
+      bottomMat.polygonOffsetFactor === -2,
+    `top polygonOffset=${topMat?.polygonOffset} factor=${topMat?.polygonOffsetFactor}`,
+  );
+  // Hit-proxy vô hình 18×18 cm cho nắp (vùng bấm nhỏ ở góc mặc định).
+  const lidHitProxy = build.lidPivot.getObjectByName(
+    'FloorOutletLidHitProxy',
+  ) as THREE.Mesh | undefined;
+  const proxyGeo = lidHitProxy?.geometry as
+    | THREE.PlaneGeometry
+    | undefined;
+  check(
+    'G9. Có hit-proxy vô hình cho nắp (18×18 cm, trong lidPivot, cờ isFloorOutletLidHitProxy)',
+    !!lidHitProxy &&
+      lidHitProxy.userData?.isFloorOutletLidHitProxy === true &&
+      !!proxyGeo &&
+      approx(proxyGeo.parameters.width, 0.18) &&
+      approx(proxyGeo.parameters.height, 0.18),
+    `proxy=${!!lidHitProxy} cờ=${lidHitProxy?.userData?.isFloorOutletLidHitProxy}`,
+  );
+  // Chữ SINOAMIGO mặt trên đủ lớn (64 px) để đọc khi phóng to; mặt
+  // dưới không vẽ chữ (chỉ 2 lần fillText SINOAMIGO — 1 lớp sáng +
+  // 1 lớp tối của mặt trên; mặt dưới vẽ 0 lần).
+  check(
+    'G10. Chữ SINOAMIGO mặt trên cỡ 64 px (to hơn 44 px cũ, đọc được khi phóng to)',
+    recordedFonts.some((f) => f.includes('64px')),
+    `fonts=[${recordedFonts.join(' | ')}]`,
+  );
+  check(
+    'G11. Chữ SINOAMIGO chỉ vẽ ở mặt trên (đúng 2 lần fillText), mặt dưới không có chữ',
+    recordedFillTexts.filter((t) => t === 'SINOAMIGO').length === 2,
+    `fillText SINOAMIGO ×${recordedFillTexts.filter((t) => t === 'SINOAMIGO').length}`,
   );
 }
 

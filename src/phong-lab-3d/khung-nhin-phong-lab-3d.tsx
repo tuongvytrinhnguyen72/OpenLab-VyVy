@@ -560,10 +560,7 @@ import {
   rotYToDeg360,
   skeletonTotalYawDeg360,
 } from '../nghiep-vu/goc-xoay';
-import {
-  computeSkeletonDragTarget,
-  computeSkeletonGrabOffset,
-} from '../nghiep-vu/keo-xuong-nguoi';
+import { computeSkeletonGrabOffset } from '../nghiep-vu/keo-xuong-nguoi';
 import {
   classifySkeletonPointerEnd,
   isSkeletonRollDragGesture,
@@ -4905,6 +4902,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
    */
   const floorOutletRef = useRef<FloorOutletBuild | null>(null);
   const floorOutletLidOpenRef = useRef(false);
+  // Đợt sửa 7 — chống toggle kép nắp ổ: chỉ 1 chỗ ghi vào ref trên
+  // (pointerup, xem dưới) nhưng lần bấm đóng ở Preview vòng 6 vài
+  // giây sau nắp tự mở lại — nghi toggle kép (pointerup lặp lại /
+  // nhấp đúp vô tình). Bỏ qua lần toggle trong 500 ms sau lần trước.
+  const floorOutletLidLastToggleMsRef = useRef(0);
   /**
    * Đợt sửa 3.8: ghi nhớ máy nào đã báo "dây nguồn căng hết cỡ" — chỉ
    * báo một lần mỗi lần chuyển trạng thái (tránh spam toast mỗi khung).
@@ -5576,24 +5578,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     plane: THREE.Plane;
     grabOffset: THREE.Vector3;
   } | null>(null);
-  // Kéo lăn BỘ XƯƠNG nguyên khối trên sàn (không cần Shift) — đường kéo
-  // RIÊNG, xem src/nghiep-vu/keo-xuong-nguoi.ts (sửa lỗi Preview vòng 3,
-  // 05/12/2026: đường kéo chung pendingGrab không tạo được khi tia trượt
-  // xương mỏng / offset tính từ giao điểm tia–mặt sàn ở xa sau lưng xương
-  // nên kéo chỉ xoay camera, xương đứng yên hoặc nhảy). Trạng thái này
-  // khác activeSkeletonBoneDragRef (kéo 1 xương ĐÃ THÁO RỜI).
-  const activeSkeletonDragRef = useRef<{
-    instanceId: string;
-    pointerId: number;
-    startClientX: number;
-    startClientY: number;
-    /** Điểm bấm thật trên xương (để tính offset bám tay, vài cm). */
-    grabPoint: THREE.Vector3;
-    /** Vị trí chân đế lúc bắt đầu kéo. */
-    startObjX: number;
-    startObjZ: number;
-    hasMoved: boolean;
-  } | null>(null);
+  // Đợt sửa 7: KHÔNG còn đường kéo lăn riêng cho bộ xương — xương lăn
+  // qua đường kéo chung pendingGrab/ds (xem keo-xuong-nguoi.ts +
+  // cham-keo-xuong.ts); khác activeSkeletonBoneDragRef (kéo 1 xương
+  // ĐÃ THÁO RỜI) vẫn giữ riêng.
   const skeletonLastClickRef = useRef<{
     regionId: string;
     time: number;
@@ -12078,7 +12066,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
          */
         const anyPointerDragActive =
           ds.isDragging ||
-          activeSkeletonDragRef.current !== null ||
           activeFrictionDrag !== null ||
           activeRotateRingDrag !== null ||
           activeLaserOpticsDrag !== null ||
@@ -13424,12 +13411,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (activeGizmoDrag) {
             draggedInstanceIds.add(activeGizmoDrag.instanceId);
           }
-          // Kéo lăn bộ xương nguyên khối (đường kéo RIÊNG, không qua
-          // pendingGrab/ds): giữ vị trí trực tiếp, không bị settle kéo
+          // Đợt sửa 7: xương lăn qua đường kéo chung ds nên đã có trong
+          // draggedInstanceIds qua dsNow.isDragging ở trên — không cần
+          // nhánh riêng, giữ vị trí trực tiếp, không bị settle kéo
           // ngược về state cũ trong lúc kéo.
-          if (activeSkeletonDragRef.current) {
-            draggedInstanceIds.add(activeSkeletonDragRef.current.instanceId);
-          }
           if (activePascalWeightDrag) {
             draggedInstanceIds.add(activePascalWeightDrag.instanceId);
           }
@@ -18561,14 +18546,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     const cancelActiveOrPendingDrag = () => {
       pendingGrab = null;
-      // Hủy kéo lăn bộ xương nguyên khối (đường kéo RIÊNG): xương nằm yên
-      // tại chỗ đang kéo dở, bật lại orbit để camera không bị kẹt.
-      if (activeSkeletonDragRef.current) {
-        activeSkeletonDragRef.current = null;
-        orbit.enabled = true;
-        renderer.domElement.style.cursor = 'default';
-        requestRender();
-      }
+      // Đợt sửa 7: không còn đường kéo riêng cho xương — xương hủy qua
+      // nhánh ds bên dưới (có commit vị trí để không bật về chỗ cũ).
       activeGizmoDrag = null;
       activeRheostatDrag = null;
       // Hủy kéo xương đã tháo rời của bộ xương người (xương nằm yên tại
@@ -18844,6 +18823,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       }
       const ds = dragStateRef.current;
       if (ds.isDragging) {
+        // Đợt sửa 7: hủy kéo giữa chừng vẫn COMMIT vị trí xương (kẹp
+        // sàn, y cố định) để xương không bị vòng settle kéo ngược về
+        // chỗ cũ (lỗi Preview vòng 6 — kéo xương bật về vị trí gốc).
+        // Dụng cụ thường giữ hành vi cũ (không commit khi hủy).
+        if (ds.instanceId) {
+          const cancelledInst = instancesRef.current.find(
+            (i) => i.instanceId === ds.instanceId,
+          );
+          const cancelledArch = cancelledInst
+            ? assetsMapRef.current.get(cancelledInst.assetId)?.geometry
+                .proceduralArchetype
+            : undefined;
+          if (cancelledArch === 'skeleton' && cancelledInst) {
+            const cancelledObj = instanceObjectsRef.current.get(
+              ds.instanceId,
+            );
+            if (cancelledObj) {
+              const clamped = clampSkeletonFloorPosition(
+                cancelledObj.position.x,
+                cancelledObj.position.z,
+              );
+              onUpdateTransformRef.current(
+                ds.instanceId,
+                [clamped.x, SKELETON_POSITION_Y_M, clamped.z],
+                cancelledInst.transform.rotationRad,
+              );
+            }
+          }
+        }
         ds.isDragging = false;
         ds.instanceId = null;
         ds.attachedChildOffsets = [];
@@ -19211,6 +19219,23 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // mesh cũ giữ làm dự phòng; dùng khoảng cách tia của kiểm tra
           // giải tích khi nó bắt được (luật ưu tiên 3.3/3.4 giữ nguyên).
           const selObjForRing = instanceObjectsRef.current.get(selId);
+          // Đợt sửa 7, LỖI (d): vòng xoay của bộ xương nằm trên SÀN
+          // (y = 0,004) nhưng kiểm tra giải tích cũ luôn giao tia với
+          // mặt phẳng MẶT BÀN (y = 0,82) — khoảng cách ngang tính sai
+          // nên vòng không bao giờ bắt đúng, kéo vòng thành kéo lăn
+          // xương (hồi quy vòng 6: xương dời vị trí, góc xoay giữ 0°).
+          // Lấy mặt phẳng vòng theo loại vật đang chọn; với xương thì
+          // dải vành hẹp lại (0,7–1,3 lần bán kính) để tia ngắm thân
+          // không lọt vào dải.
+          const selInstForRing = instancesRef.current.find(
+            (i) => i.instanceId === selId,
+          );
+          const selIsSkeletonRing =
+            assetsMapRef.current.get(selInstForRing?.assetId ?? '')
+              ?.geometry.proceduralArchetype === 'skeleton';
+          const ringPlaneY = selIsSkeletonRing ? 0 : BENCH_SURFACE_Y;
+          const ringBandLo = selIsSkeletonRing ? 0.7 : 0.55;
+          const ringBandHi = selIsSkeletonRing ? 1.3 : 1.45;
           let analyticRingDist: number | null = null;
           if (selObjForRing) {
             const ringRadiusM = ringGroup.scale.x;
@@ -19218,12 +19243,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               raycaster.ray,
               selObjForRing.position.x,
               selObjForRing.position.z,
-              BENCH_SURFACE_Y,
+              ringPlaneY,
             );
             if (
               analytic &&
-              analytic.radialM >= 0.55 * ringRadiusM &&
-              analytic.radialM <= 1.45 * ringRadiusM
+              analytic.radialM >= ringBandLo * ringRadiusM &&
+              analytic.radialM <= ringBandHi * ringRadiusM
             ) {
               analyticRingDist = analytic.rayDistM;
             }
@@ -19243,11 +19268,16 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           // gần hơn (vật nhỏ như khối gỗ 0,10 m trước đây luôn bị thân vật
           // thắng vành); ở chế độ chọn thường vẫn giữ luật 3.3 để bấm thân
           // vật là di chuyển, không xoay. Xem shouldGrabRotateRing.
+          // Đợt sửa 7: với xương, tia đã nằm trong dải vành giải tích
+          // TRÊN MẶT SÀN thì vòng thắng luôn (preferRing) — nếu không,
+          // tia ngắm cung xa của vòng luôn chạm thân xương trước nên
+          // vòng không bao giờ thắng được ở chế độ thường.
           if (
             shouldGrabRotateRing(
               ringHitDistance,
               hits.length > 0 ? hits[0].distance : null,
               toolModeRef.current,
+              selIsSkeletonRing && analyticRingDist !== null,
             )
           ) {
             const selObj = instanceObjectsRef.current.get(selId);
@@ -20869,7 +20899,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             // để pointerup quyết định: chạm nhẹ thì chọn + vào chế độ
             // xem + mở sheet + kiểm tra nhấp đúp tháo rời; đã kéo thì
             // bỏ qua, xương dừng đúng chỗ tay thả. Đường kéo lăn
-            // (khối dưới, activeSkeletonDragRef) chạy độc lập.
+            // (khối dưới, đường kéo chung ds) chạy độc lập.
             // Shift + kéo / chế độ Xoay: giữ hành vi cũ (vào chế độ
             // xem + mở sheet + nhấp đúp tháo rời ngay ở pointerdown).
             const rollDragGesture = isSkeletonRollDragGesture({
@@ -20995,44 +21025,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               }
             }
             // Bộ xương người — kéo LĂN nguyên khối trên sàn KHÔNG cần
-            // Shift (đường kéo RIÊNG, xem keo-xuong-nguoi.ts): bấm + kéo
-            // vào bất kỳ phần nào của bộ xương (thân, chân đế, trục
-            // đứng) thì cả bộ xương lăn theo tay. Lỗi Preview vòng 3
-            // (05/12/2026): đường kéo chung pendingGrab phụ thuộc
-            // toolMode + tia trúng xương mỏng nên có lúc không tạo được,
-            // orbit không tắt, tay kéo chỉ xoay camera; lại thêm
-            // grabOffset tính từ giao điểm tia–mặt sàn ở xa sau lưng
-            // xương nên xương nhảy lệch. Đường riêng này chặn orbit
-            // NGAY ở pointerdown và lấy offset từ ĐIỂM BẤM THẬT trên
-            // xương nên xương nằm đúng dưới tay.
+            // Shift: XƯƠNG DÙNG CHUNG đường kéo pendingGrab/ds như dụng
+            // cụ thường (đợt sửa 7, lỗi Preview vòng 6 — đường kéo RIÊNG
+            // cũ hỏng 4 vòng: orbit bật lại giữa chừng → kéo chỉ xoay
+            // camera; hủy kéo không commit → xương bật về chỗ cũ; không
+            // có noteReleased → settle giật ngược). Đường chung đã có đủ
+            // phần riêng cho xương: mặt phẳng kéo là mặt sàn, grabOffset
+            // từ ĐIỂM BẤM THẬT (xem khối pendingGrab bên dưới), kẹp sàn
+            // + y cố định ở pointermove/pointerup, hủy bay camera khi
+            // bắt đầu kéo, lăn bánh xe theo quãng đường.
             // Ngoại lệ: Shift + kéo (hoặc chế độ Xoay bằng chuột) vẫn
             // đi đường vòng xoay bên dưới — không chặn ở đây.
-            if (
-              isSkeletonRollDragGesture({
-                archetype: hitAsset?.geometry.proceduralArchetype,
-                shiftKey: e.shiftKey,
-                pointerType: e.pointerType,
-                toolMode: toolModeRef.current,
-              })
-            ) {
-              const skelObj = instanceObjectsRef.current.get(hitInstId);
-              if (skelObj && hits.length > 0) {
-                orbit.enabled = false;
-                activeSkeletonDragRef.current = {
-                  instanceId: hitInstId,
-                  pointerId: e.pointerId,
-                  startClientX: e.clientX,
-                  startClientY: e.clientY,
-                  grabPoint: hits[0].point.clone(),
-                  startObjX: skelObj.position.x,
-                  startObjZ: skelObj.position.z,
-                  hasMoved: false,
-                };
-                renderer.domElement.style.cursor = 'grabbing';
-                requestRender();
-                return;
-              }
-            }
             // Bộ xương người: mặt phẳng kéo là mặt sàn (y = 0), không phải
             // mặt bàn — grabOffset tính từ giao điểm với mặt sàn.
             const grabPlane =
@@ -21335,17 +21338,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       // vì vậy orbit còn phải luôn ở trạng thái tắt trong suốt lần kéo, xem
       // thêm chốt ở pointerdown và chốt hủy kéo dưới đây.
       // SỬA VÒNG 5 (lỗi Preview vòng 4 — kéo lăn xương không Shift vẫn
-      // không được): đường kéo lăn xương riêng (activeSkeletonDragRef)
-      // bị THIẾU khỏi danh sách này — orbit chỉ tắt MỘT lần ở
-      // pointerdown; bất cứ đoạn code nào bật lại orbit giữa chừng
-      // (đổi chọn, bay camera, hủy kéo khác) cũng không bị tắt lại,
-      // nên kéo xương thành xoay camera. Bổ sung vào cả 2 danh sách
+      // không được): xương từng bị THIẾU khỏi danh sách này khi còn
+      // đường kéo riêng — orbit chỉ tắt MỘT lần ở pointerdown; bất cứ
+      // đoạn code nào bật lại orbit giữa chừng (đổi chọn, bay camera,
+      // hủy kéo khác) cũng không bị tắt lại, nên kéo xương thành xoay
+      // camera. Đợt sửa 7: xương đi đường chung ds/pendingGrab nên đã
+      // có trong danh sách qua 2 dòng đầu — giữ nguyên cả 2 danh sách
       // chốt dưới (tắt orbit + không hủy kéo).
       if (
         dragStateRef.current.isDragging ||
         pendingGrab ||
         activeSkeletonBoneDragRef.current ||
-        activeSkeletonDragRef.current ||
         activeLaserOpticsDrag ||
         laserOpticsDraggingRef.current ||
         activeRotateRingDrag ||
@@ -21392,7 +21395,6 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         (pendingGrab ||
           dragStateRef.current.isDragging ||
           activeSkeletonBoneDragRef.current ||
-          activeSkeletonDragRef.current ||
           activeGizmoDrag ||
           activeRheostatDrag ||
           activeMagneticDrag ||
@@ -22915,53 +22917,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       // 6 px thì vẫn là chạm nhẹ → để pointerup bay camera + mở thẻ
       // thông tin như cũ. Orbit đã tắt từ pointerdown nên camera đứng
       // yên trong suốt lần kéo.
-      const skelDrag = activeSkeletonDragRef.current;
-      if (skelDrag && skelDrag.pointerId === e.pointerId) {
-        const movedPx = Math.hypot(
-          e.clientX - skelDrag.startClientX,
-          e.clientY - skelDrag.startClientY,
-        );
-        if (movedPx >= 6) {
-          skelDrag.hasMoved = true;
-          const rect = renderer.domElement.getBoundingClientRect();
-          mouseNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-          mouseNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-          raycaster.setFromCamera(mouseNdc, camera);
-          const floorHit = new THREE.Vector3();
-          if (raycaster.ray.intersectPlane(_floorRayPlane, floorHit)) {
-            const obj = instanceObjectsRef.current.get(skelDrag.instanceId);
-            if (obj) {
-              const grabOffset = computeSkeletonGrabOffset(
-                skelDrag.startObjX,
-                skelDrag.startObjZ,
-                skelDrag.grabPoint.x,
-                skelDrag.grabPoint.z,
-              );
-              const target = computeSkeletonDragTarget(
-                floorHit.x,
-                floorHit.z,
-                grabOffset.offsetX,
-                grabOffset.offsetZ,
-                obj.position.x,
-                obj.position.z,
-              );
-              // Bánh xe lăn theo quãng đường chân đế vừa di chuyển.
-              const movedM = Math.hypot(
-                target.x - obj.position.x,
-                target.z - obj.position.z,
-              );
-              if (movedM > 0.0005) {
-                const skelRt = getSkeletonRuntime(obj);
-                if (skelRt) rollSkeletonWheels(skelRt, movedM);
-              }
-              obj.position.x = target.x;
-              obj.position.z = target.z;
-              requestRender();
-            }
-          }
-        }
-        return;
-      }
+      // Bộ xương người: KHÔNG còn đường kéo riêng (đợt sửa 7) — xương
+      // lăn qua đường kéo chung ds bên dưới (khối `ds.isDragging`),
+      // cùng cơ chế bấm/kéo, tắt orbit, commit khi thả như dụng cụ
+      // thường; phần riêng cho xương (mặt sàn, kẹp sàn, y cố định,
+      // lăn bánh xe) đã có sẵn trong khối ds đó.
 
       // Kích hoạt kéo thực sự khi người dùng di chuyển tay >= 6px
       if (
@@ -23902,7 +23862,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         // đã kéo lăn thì bỏ qua để xương dừng đúng chỗ tay thả.
         const tapOutcome = classifySkeletonPointerEnd({
           movedPx: tapMoved,
-          dragHasMoved: activeSkeletonDragRef.current?.hasMoved ?? false,
+          // Đợt sửa 7: không còn đường kéo riêng nên không có cờ
+          // hasMoved riêng — kéo qua đường chung ds được nhận biết
+          // bằng isDragging bên dưới (ds vẫn đang kéo lúc pointerup
+          // này chạy, khối ds ở cuối handler mới tắt nó).
+          dragHasMoved: false,
           isDragging: dragStateRef.current.isDragging,
         });
         if (tapOutcome === 'tap-select') {
@@ -23963,33 +23927,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         requestRender();
       }
 
-      // Kết thúc kéo lăn BỘ XƯƠNG nguyên khối (đường kéo RIÊNG, không cần
-      // Shift): xương dừng đúng chỗ tay thả — commit vị trí chân đế vào
-      // state để vòng settle không kéo ngược về chỗ cũ. Nếu chưa di
-      // chuyển (chạm nhẹ < 6 px) thì không commit, để logic chạm nhẹ ở
-      // trên (skeletonTapRef) bay camera + mở thẻ thông tin.
-      const skelDragUp = activeSkeletonDragRef.current;
-      if (skelDragUp && skelDragUp.pointerId === e.pointerId) {
-        activeSkeletonDragRef.current = null;
-        orbit.enabled = true;
-        renderer.domElement.style.cursor = 'grab';
-        if (skelDragUp.hasMoved) {
-          const skelObj = instanceObjectsRef.current.get(
-            skelDragUp.instanceId,
-          );
-          const skelInst = instancesRef.current.find(
-            (i) => i.instanceId === skelDragUp.instanceId,
-          );
-          if (skelObj && skelInst) {
-            onUpdateTransformRef.current(
-              skelDragUp.instanceId,
-              [skelObj.position.x, SKELETON_POSITION_Y_M, skelObj.position.z],
-              skelInst.transform.rotationRad,
-            );
-          }
-        }
-        requestRender();
-      }
+      // Kết thúc kéo lăn BỘ XƯƠNG: KHÔNG còn đường kéo riêng (đợt sửa
+      // 7) — xương commit qua đường kéo chung ds ở cuối handlePointerUp
+      // (tia lúc thả + kẹp sàn + y = SKELETON_POSITION_Y_M). Chạm nhẹ
+      // (< 6 px, chưa kéo) thì logic chạm nhẹ ở trên (skeletonTapRef)
+      // bay camera + mở thẻ thông tin.
 
       // 0.07. Đợt 3.10 — Kết thúc kéo đầu giắc dây điện: bắt dính vào cọc
       // gần nhất, hoặc thả rời xuống bàn.
@@ -24096,6 +24038,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         pendingFloorOutletClick = null;
         if (!outletClick.hasMoved) {
           if (outletClick.part === 'floor-outlet-lid') {
+            const toggleNowMs = performance.now();
+            if (
+              toggleNowMs - floorOutletLidLastToggleMsRef.current <
+              500
+            ) {
+              // Toggle kép trong 500 ms (pointerup lặp / nhấp đúp) —
+              // bỏ qua để nắp đóng giữ được trạng thái đóng.
+              updateProjectedOverlays();
+              requestRender();
+              return;
+            }
+            floorOutletLidLastToggleMsRef.current = toggleNowMs;
             const nextOpen = !floorOutletLidOpenRef.current;
             floorOutletLidOpenRef.current = nextOpen;
             if (!nextOpen) {
@@ -26649,7 +26603,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 : null
             : null;
 
+        // Đợt sửa 7: xương KHÔNG BAO GIỜ dock vào tủ/kệ — dock của
+        // xương đã chốt là vị trí sàn ở trên; chặn cả 2 nhánh ghi đè
+        // này để xương không thể bị đẩy lên nóc tủ/kệ khi thả (lỗi
+        // Preview vòng 6 — xương nhảy lên nóc tủ bên phải).
         if (
+          !isSkeletonDrop &&
           releaseDoorSide &&
           (lastHoverSlot === 'under-shelf-cabinet-left' ||
             lastHoverSlot === 'under-shelf-cabinet-right')
@@ -26666,7 +26625,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             hint: null,
             snapRingPos: null,
           };
-        } else if (lastHoverSlot === 'side-shelf') {
+        } else if (!isSkeletonDrop && lastHoverSlot === 'side-shelf') {
           const isBackGlassShelf =
             Math.abs(ds.targetPos.x - CABINET_POS_X) < 0.85 &&
             ds.targetPos.z < -0.46;
@@ -29193,9 +29152,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         instanceId: activeInstance.instanceId,
         lastSelectedInstanceId: lastCameraFlyInstanceIdRef.current,
         wasKnownInstance,
-        isDragging:
-          dragStateRef.current.isDragging ||
-          activeSkeletonDragRef.current !== null,
+        isDragging: dragStateRef.current.isDragging,
       })
     ) {
       // Bay tới dụng cụ thường: ngắm tâm hộp bao, giữ hướng nhìn hiện
@@ -30493,24 +30450,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               </button>
             )}
 
-            {/* Đặt lại góc nhìn mặc định (SỬA VÒNG 6 — trước đây về
-                'bench-close' là góc sát bàn, không phải góc mặc định
-                khi mở app) */}
+            {/* Đặt lại góc nhìn mặc định — NÚT CÓ CHỮ (SỬA VÒNG 7: trước đây chỉ là icon trong cụm góc trên-phải mobile, lỗi Preview vòng 6) */}
             <button
               type="button"
               onClick={() => handleFocusCameraPreset('default')}
-              className="w-10 h-10 rounded-[11px] bg-[#0B192F]/90 active:bg-[#13294B] border border-white/30 text-white flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.38)] cursor-pointer transition-colors"
+              className="h-10 px-3 rounded-[11px] bg-[#0B192F]/90 active:bg-[#13294B] border border-white/30 text-white flex items-center gap-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.38)] cursor-pointer transition-colors"
               title="Đặt lại góc nhìn mặc định khi mở app"
               aria-label="Đặt lại góc nhìn mặc định"
             >
-              <RotateCcw className="w-4.5 h-4.5 text-[#38BDF8]" />
+              <RotateCcw className="w-4.5 h-4.5 text-[#38BDF8] shrink-0" />
+              <span className="text-[12px] font-extrabold whitespace-nowrap">
+                Đặt lại góc nhìn
+              </span>
             </button>
 
-            {/* Xem gần phản ứng / Xem toàn cảnh */}
+            {/* Xem gần phản ứng / Xem toàn cảnh — NÚT CÓ CHỮ (SỬA VÒNG 7: như nút trên) */}
             <button
               type="button"
               onClick={handleToggleReactionCloseup}
-              className={`w-10 h-10 rounded-[11px] border flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.38)] cursor-pointer transition-colors ${
+              className={`h-10 px-3 rounded-[11px] border flex items-center gap-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.38)] cursor-pointer transition-colors ${
                 isReactionCloseupActive
                   ? 'bg-[#1E6BFF] border-[#7DD3FC] text-white'
                   : 'bg-[#0B192F]/90 active:bg-[#13294B] border-white/30 text-white'
@@ -30523,7 +30481,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               aria-label={isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
               aria-pressed={isReactionCloseupActive}
             >
-              <Focus className="w-4.5 h-4.5 text-[#38BDF8]" />
+              <Focus className="w-4.5 h-4.5 text-[#38BDF8] shrink-0" />
+              <span className="text-[12px] font-extrabold whitespace-nowrap">
+                {isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
+              </span>
             </button>
 
             {/* Nút Thùng rác gọn trên Mobile */}
@@ -37562,39 +37523,38 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             );
           })()}
 
-        {/* D. Thanh công cụ Icon dọc sát mép phải màn hình trên Desktop/Tablet (>= 768px) — Có nút Ẩn / Mở màu đỏ thu gọn */}
-        {isRightToolbarCollapsed ? (
+        {/* D. Thanh công cụ dọc sát mép phải màn hình trên Desktop/Tablet (>= 768px) — Có nút Ẩn / Mở màu đỏ thu gọn */}
+        {/* SỬA VÒNG 7 (lỗi Preview vòng 6 — 2 nút "Đặt lại góc nhìn" / "Xem gần phản ứng" chỉ là icon trong thanh thu gọn, bấm "Ẩn" là mất hẳn): thanh LUÔN hiển thị; nút Ẩn/Mở chỉ thu gọn các nút công cụ 1–5, còn 2 nút góc nhìn (dạng nút CÓ CHỮ, ở cuối thanh, sau vạch chia) luôn thấy được. */}
+        <div
+          className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-[10px] p-1 hidden md:flex flex-col items-center gap-1 z-20 border backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.25)] ${
+            isDarkMode
+              ? 'bg-[#081528]/18 border-white/30'
+              : 'bg-white/20 border-white/55'
+          }`}
+          aria-label="Thanh công cụ điều khiển 3D"
+        >
+          {/* Nút Ẩn / Mở thanh công cụ 3D màu đỏ — chỉ thu gọn các nút công cụ 1–5, không giấu 2 nút góc nhìn có chữ bên dưới */}
           <button
             type="button"
-            onClick={() => setIsRightToolbarCollapsed(false)}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 hidden md:flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-[7px] bg-[#DC2626] hover:bg-[#B91C1C] border border-[#F87171] text-white text-[11px] font-extrabold z-20 shadow-md cursor-pointer transition-colors"
-            title="Mở thanh công cụ điều khiển 3D"
-            aria-label="Mở thanh công cụ điều khiển 3D"
+            onClick={() => setIsRightToolbarCollapsed((v) => !v)}
+            className="w-8 h-6 rounded-[6px] bg-[#DC2626] hover:bg-[#B91C1C] border border-[#F87171] text-white text-[10.5px] font-extrabold flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+            title={
+              isRightToolbarCollapsed
+                ? 'Mở thanh công cụ điều khiển 3D'
+                : 'Ẩn thanh công cụ điều khiển 3D'
+            }
+            aria-label={
+              isRightToolbarCollapsed
+                ? 'Mở thanh công cụ điều khiển 3D'
+                : 'Ẩn thanh công cụ điều khiển 3D'
+            }
           >
-            <Sliders className="w-3.5 h-3.5 text-white" />
-            <span>Mở</span>
+            <span>{isRightToolbarCollapsed ? 'Mở' : 'Ẩn'}</span>
           </button>
-        ) : (
-          <div
-            className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-[10px] p-1 hidden md:flex flex-col items-center gap-1 z-20 border backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.25)] ${
-              isDarkMode
-                ? 'bg-[#081528]/18 border-white/30'
-                : 'bg-white/20 border-white/55'
-            }`}
-            aria-label="Thanh công cụ điều khiển 3D"
-          >
-            {/* Nút Ẩn thanh công cụ 3D màu đỏ thu gọn */}
-            <button
-              type="button"
-              onClick={() => setIsRightToolbarCollapsed(true)}
-              className="w-8 h-6 rounded-[6px] bg-[#DC2626] hover:bg-[#B91C1C] border border-[#F87171] text-white text-[10.5px] font-extrabold flex items-center justify-center transition-colors cursor-pointer shadow-xs"
-              title="Ẩn thanh công cụ điều khiển 3D"
-              aria-label="Ẩn thanh công cụ điều khiển 3D"
-            >
-              <span>Ẩn</span>
-            </button>
 
-            {/* 1. Di chuyển trên mặt bàn */}
+          {!isRightToolbarCollapsed && (
+            <>
+              {/* 1. Di chuyển trên mặt bàn */}
             <button
               type="button"
               onClick={() =>
@@ -37715,61 +37675,69 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               />
             </button>
 
-            {/* 6. Đặt lại góc nhìn mặc định (SỬA VÒNG 6 — trước đây về
-                'bench-close' là góc sát bàn, không phải góc mặc định
-                khi mở app; nút này luôn thấy được trên thanh công cụ
-                dọc phải khung 3D) */}
-            <button
-              type="button"
-              onClick={() => handleFocusCameraPreset('default')}
-              className={`w-8 h-8 rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
+            </>
+          )}
+
+          {/* Vạch chia: 2 nút góc nhìn bên dưới LUÔN thấy được, kể cả khi thanh thu gọn */}
+          <div className="w-full h-px bg-white/25" aria-hidden="true" />
+
+          {/* 6. Đặt lại góc nhìn mặc định — NÚT CÓ CHỮ, luôn thấy được (SỬA VÒNG 7 — trước đây chỉ là icon, bấm "Ẩn" là mất; giờ chữ "Đặt lại góc nhìn" hiện luôn, không cần rê chuột xem tooltip) */}
+          <button
+            type="button"
+            onClick={() => handleFocusCameraPreset('default')}
+            className={`w-[132px] h-9 px-2 rounded-[7px] flex items-center gap-1.5 transition-colors cursor-pointer ${
+              isDarkMode
+                ? 'text-slate-100 hover:bg-white/15'
+                : 'text-[#051630] hover:bg-white/35'
+            }`}
+            title="Đặt lại góc nhìn mặc định khi mở app (thấy cả bộ xương góc phải phòng + bàn thí nghiệm)"
+            aria-label="Đặt lại góc nhìn mặc định"
+          >
+            <RotateCcw
+              className={`w-4 h-4 shrink-0 ${
                 isDarkMode
+                  ? 'text-[#38BDF8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]'
+                  : 'text-[#1D63E8] drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]'
+              }`}
+            />
+            <span className="text-[11px] font-bold whitespace-nowrap">
+              Đặt lại góc nhìn
+            </span>
+          </button>
+
+          {/* 7. Xem gần phản ứng / Xem toàn cảnh — NÚT CÓ CHỮ, luôn thấy được (SỬA VÒNG 7 — như nút 6) */}
+          <button
+            type="button"
+            onClick={handleToggleReactionCloseup}
+            className={`w-[132px] h-9 px-2 rounded-[7px] flex items-center gap-1.5 transition-colors cursor-pointer ${
+              isReactionCloseupActive
+                ? 'bg-[#1E6BFF]/75 text-white shadow-xs'
+                : isDarkMode
                   ? 'text-slate-100 hover:bg-white/15'
                   : 'text-[#051630] hover:bg-white/35'
-              }`}
-              title="Đặt lại góc nhìn mặc định khi mở app (thấy cả bộ xương góc phải phòng + bàn thí nghiệm)"
-              aria-label="Đặt lại góc nhìn mặc định"
-            >
-              <RotateCcw
-                className={`w-4 h-4 ${
-                  isDarkMode
+            }`}
+            title={
+              isReactionCloseupActive
+                ? 'Trở về góc nhìn toàn cảnh bàn thí nghiệm'
+                : 'Xem gần bình chứa đang chọn để quan sát phản ứng (bọt khí, đổi màu, kết tủa)'
+            }
+            aria-label={isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
+            aria-pressed={isReactionCloseupActive}
+          >
+            <Focus
+              className={`w-4 h-4 shrink-0 ${
+                isReactionCloseupActive
+                  ? 'text-white'
+                  : isDarkMode
                     ? 'text-[#38BDF8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]'
                     : 'text-[#1D63E8] drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]'
-                }`}
-              />
-            </button>
-
-            {/* 7. Xem gần phản ứng / Xem toàn cảnh */}
-            <button
-              type="button"
-              onClick={handleToggleReactionCloseup}
-              className={`w-8 h-8 rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
-                isReactionCloseupActive
-                  ? 'bg-[#1E6BFF]/75 text-white shadow-xs'
-                  : isDarkMode
-                    ? 'text-slate-100 hover:bg-white/15'
-                    : 'text-[#051630] hover:bg-white/35'
               }`}
-              title={
-                isReactionCloseupActive
-                  ? 'Trở về góc nhìn toàn cảnh bàn thí nghiệm'
-                  : 'Xem gần bình chứa đang chọn để quan sát phản ứng (bọt khí, đổi màu, kết tủa)'
-              }
-              aria-label={isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
-              aria-pressed={isReactionCloseupActive}
-            >
-              <Focus
-                className={`w-4 h-4 ${
-                  isReactionCloseupActive
-                    ? 'text-white'
-                    : isDarkMode
-                      ? 'text-[#38BDF8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]'
-                      : 'text-[#1D63E8] drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]'
-                }`}
-              />
-            </button>
-          </div>
-        )}
+            />
+            <span className="text-[11px] font-bold whitespace-nowrap">
+              {isReactionCloseupActive ? 'Xem toàn cảnh' : 'Xem gần phản ứng'}
+            </span>
+          </button>
+        </div>
 
         {/* =====================================================================
             CHẾ ĐỘ SOI 360° THIẾT BỊ (viewMode === 'single-asset'):
