@@ -169,12 +169,38 @@ const sodiumOxidizedMat = new THREE.MeshStandardMaterial({
   envMapIntensity: 0.9,
 });
 
-/** Natri thật: mặt cắt mới sáng bóng màu bạc (vừa cắt bằng dao). */
+/**
+ * Natri thật: mặt cắt mới màu bạc sáng (vừa cắt bằng dao).
+ * Dùng cho mặt cắt của khối natri trong lọ (đúng thực tế: mặt cắt mới
+ * sáng bóng như gương) — KHÔNG dùng cho mẩu trên đầu kẹp (xem
+ * sodiumHeldMat dưới).
+ */
 const sodiumFreshCutMat = new THREE.MeshStandardMaterial({
   color: 0xf2f5f7,
   metalness: 0.95,
   roughness: 0.08,
   envMapIntensity: 1.6,
+});
+
+/**
+ * Mẩu natri đang được kẹp giữ: bạc MỜ (khác vật liệu mặt cắt trong lọ).
+ *
+ * SỬA VÒNG 5 (lỗi Preview vòng 4 — mẩu không thấy trên đầu kẹp): mẩu
+ * cũ dùng chung sodiumFreshCutMat (metalness 0,95 / roughness 0,08 —
+ * gương gần như hoàn hảo) nên trong khung Preview nó phản chiếu môi
+ * trường tối, hóa ra TỐI, lẫn hẳn vào 2 nhánh inox bóng bên cạnh (dù
+ * hộp bao đo trong Node vẫn lòi ra đúng). Mẩu trên kẹp dùng vật liệu
+ * riêng bạc mờ (metalness 0,45, roughness 0,42, envMapIntensity 0,9):
+ * luôn sáng đặc như một cục bạc mờ, khác hẳn inox bóng của nhánh kẹp
+ * ở mọi góc nhìn. Màu giữ nguyên 0xf2f5f7 (mặt cắt mới). Vật liệu mặt
+ * cắt trong lọ KHÔNG đổi (mặt cắt mới thật sự sáng bóng — test D19
+ * trong sat-clo.test.ts khóa điều này).
+ */
+const sodiumHeldMat = new THREE.MeshStandardMaterial({
+  color: 0xf2f5f7,
+  metalness: 0.45,
+  roughness: 0.42,
+  envMapIntensity: 0.9,
 });
 
 /** Vết dao trên mặt cắt mới của natri (rãnh xám đậm song song). */
@@ -1405,27 +1431,36 @@ export function buildMetalTongsModel(): THREE.Group {
   inner.add(tailCap);
 
   // Mẩu natri đang được kẹp giữ (hiện khi lấy natri). Đặt sao cho đáy
-  // mẩu vẫn ≥ mặt bàn + 2 mm khi kẹp nghỉ trên bàn (xem căn Box3 dưới).
+  // mẩu vẫn ≥ mặt bàn + 1 mm khi kẹp nghỉ trên bàn (xem căn Box3 dưới).
   //
   // SỬA VÒNG 3 (lỗi Preview vòng 3, 05/12/2026 — quan trọng nhất): mẩu
   // cũ 11,2×5,3×6,8 mm nằm lọt thỏm GIỮA 2 đầu mũi đã khép (khe khép
   // chỉ 5,2 mm, mép ngoài đầu mũi ở ±5,6 mm) lại cùng màu inox
   // #D1D5DB nên phóng to cũng không thấy — trạng thái chữ thì bảo
   // "đang giữ 0,5 g" mà trong 3D không có mẩu nào. Mẩu mới 12×8×12 mm
-  // bằng vật liệu mặt cắt mới sodiumFreshCutMat (bạc sáng 0xf2f5f7,
-  // khác hẳn inox xám): lòi 5 mm qua khỏi đầu mũi (x tới 0,077 so
+  // bằng vật liệu mặt cắt mới (bạc sáng 0xf2f5f7, khác hẳn inox xám): lòi 5 mm qua khỏi đầu mũi (x tới 0,077 so
   // với đầu mũi 0,072), nhô 2,4 mm lên trên mặt nhánh, lòi 0,4 mm
   // ra 2 bên mép ngoài đầu mũi — nhìn rõ từ trên, từ trước và từ
   // bên khi phóng to. (Đánh đổi có chủ ý: khối vẽ to hơn mẩu 0,5 g
   // thật ~8 mm để đọc được ở tỉ lệ 3D; nhãn khối lượng 0,5 g giữ
   // nguyên theo trạng thái. Xem test F6 trong kiem-thu/kep-gap.test.ts.)
+  //
+  // SỬA VÒNG 5 (lỗi Preview vòng 4, 05/12/2026 — mẩu VẪN không thấy dù
+  // hộp bao đo trong Node đã lòi đúng): ngoài vật liệu gương tối (xem
+  // sodiumHeldMat — mẩu trên kẹp dùng vật liệu bạc mờ riêng, không
+  // dùng chung vật liệu mặt cắt bóng trong lọ), kẹp còn hay bị bình
+  // clo che khuất do 4 món đặt chồng cụm (đã sửa ở App.tsx — rải vị
+  // trí đặt). Mẩu vòng 5 to thêm 14×10×14 mm, tâm (0,073; 0,0065; 0):
+  // lòi 8 mm qua khỏi đầu mũi (x tới 0,080), nhô ~3,6 mm lên trên mặt
+  // nhánh, lòi 1,4 mm ra 2 bên mép ngoài đầu mũi — ở tỉ lệ bàn vẫn đọc
+  // được bằng mắt thường khi phóng to, không còn lẫn vào nhánh thép.
   const held = new THREE.Mesh(
-    new THREE.BoxGeometry(0.012, 0.008, 0.012),
-    sodiumFreshCutMat,
+    new THREE.BoxGeometry(0.014, 0.01, 0.014),
+    sodiumHeldMat,
   );
   held.name = 'tongs_sodium';
   held.visible = false;
-  held.position.set(0.071, 0.0059, 0);
+  held.position.set(0.073, 0.0065, 0);
   inner.add(held);
   // Hạt kẽm đang được kẹp giữ (hiện khi múc hạt kẽm từ lọ Zn).
   const heldZinc = new THREE.Mesh(
@@ -1713,6 +1748,22 @@ export function buildSodiumKnifeModel(): THREE.Group {
  */
 export function applyNaClToolState(obj: THREE.Object3D, inst: SceneInstance): void {
   const st = inst.instanceState;
+  // SỬA VÒNG 5 (lỗi Preview vòng 4 — mẩu natri không hiện): hạn cờ
+  // hoạt hình kẹt. Cờ __tongsAnimActive chỉ được bật trong lúc hoạt
+  // hình gắp/thả chạy (tối đa 920 ms); nếu cờ còn bật quá 3 giây
+  // (hoạt hình bị ngắt giữa chừng, ref bị dọn mà cờ chưa kịp tắt) thì
+  // đồng bộ mẩu sẽ bị bỏ qua MÃI — trạng thái chữ bảo "đang giữ" mà
+  // trong 3D không có mẩu nào. Các chỗ bật cờ ghi kèm
+  // __tongsAnimSinceMs (performance.now()); quá hạn thì dọn cờ để
+  // đồng bộ theo trạng thái thật.
+  const animSince = obj.userData.__tongsAnimSinceMs as number | undefined;
+  if (
+    obj.userData.__tongsAnimActive &&
+    typeof animSince === 'number' &&
+    performance.now() - animSince > 3000
+  ) {
+    obj.userData.__tongsAnimActive = false;
+  }
   // Khi hoạt hình gắp/thả Na của Tran đang chạy (__tongsAnimActive),
   // hoạt hình tự điều khiển độ mở nhánh + mẩu đang giữ — không ghi đè.
   if (!obj.userData.__tongsAnimActive) {

@@ -225,10 +225,18 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
               lọ natri (sau khi mở nắp) thì không thấy nút lấy natri đâu —
               tưởng nút biến mất sau lần mở đầu. Giờ panel lọ cũng có nút
               lấy natri ngay khi nắp đã mở; chỉ cần dao + kẹp (không cần
-              muỗng ở bước này). */}
+              muỗng ở bước này).
+              SỬA VÒNG 5 (lỗi phụ Preview vòng 4 — sau khi bấm "Thả mẫu
+              Na", nút gắp biến mất, không gắp lại được nếu không đặt
+              lại bàn): trước đây nút chỉ hiện khi !sodiumTaken — mà
+              sodiumTaken là mốc tiến trình bước 1, đã true thì không bao
+              giờ về false. Giờ nút hiện khi KẸP ĐANG TRỐNG
+              (!tongsHoldingSodium): thả mẫu xong là gắp mẩu mới được
+              ngay (engine take-sodium không chặn gắp lại — xem
+              dong-co.ts; khối lượng chọn lại tự do ở ô trên). */}
           {hasFlask &&
             instance.instanceState.naClSodiumCapOpen &&
-            !expState.sodiumTaken && (
+            !tongsHoldingSodium && (
               <div className="space-y-1.5">
                 {!grabToolsReady && (
                   <button

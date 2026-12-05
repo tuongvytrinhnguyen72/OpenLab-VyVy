@@ -2189,16 +2189,22 @@ function createFloorOutletLidTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
   // Nền inox phay xước: xám bạc + sọc ngang mờ
-  ctx.fillStyle = '#c9ced4';
+  // SỬA VÒNG 5 (lỗi phụ Preview vòng 4 — nắp ổ nhìn xa giống tờ giấy
+  // trắng nằm trên sàn): nền cũ #c9ced4 quá sáng, nhìn từ xa mất hết
+  // vân kim loại, chỉ còn một hình chữ nhật trắng. Nền đậm hơn
+  // (#a8adb5) + sọc tương phản mạnh hơn để nắp đọc rõ là TẤM INOX
+  // (đạo cụ có chủ ý — ổ điện âm sàn mặc định theo yêu cầu của Tran),
+  // không nhầm với giấy. Chữ SINOAMIGO khắc chìm giữ nguyên.
+  ctx.fillStyle = '#a8adb5';
   ctx.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 340; i++) {
     const y = (i * 1.51) % 512;
     ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(90,100,112,0.08)';
+      i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(70,80,94,0.16)';
     ctx.fillRect(0, y, 512, 1 + (i % 2));
   }
   // Viền trong của nắp (đường lõm quanh mép)
-  ctx.strokeStyle = 'rgba(70,80,92,0.55)';
+  ctx.strokeStyle = 'rgba(60,68,78,0.75)';
   ctx.lineWidth = 3;
   ctx.strokeRect(14, 14, 484, 484);
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';

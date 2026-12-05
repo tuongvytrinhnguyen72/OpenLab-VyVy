@@ -2009,7 +2009,7 @@ interface LabViewport3DProps {
   onLitmusTearStrip?: (bookletInstanceId: string) => void;
   /** Thí nghiệm Natri + Clo: đặt thêm dụng cụ từ catalog cạnh 1 instance
       (VD: dao/kẹp/muỗng cạnh lọ natri, đĩa thủy tinh cạnh bình clo). */
-  onNaClSpawnEquipment?: (assetId: string, nearInstanceId: string) => void;
+  onNaClSpawnEquipment?: (assetId: string, nearInstanceId: string, batchIndex?: number) => void;
   onAddAssetToTable?: (assetId: string) => void;
   onOpenGlobalEquipmentLibrary?: () => void;
   trashedCount?: number;
@@ -5609,6 +5609,17 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     startClientY: number;
   } | null>(null);
   const skeletonTapKeepRef = useRef(false);
+  // SỬA VÒNG 5 (lỗi phụ Preview vòng 4 — bấm vào NHÃN của một dụng cụ
+  // đôi khi làm camera nhảy/lùi xa bất ngờ): bấm nhãn chỉ gọi
+  // onSelectInstance, nhưng effect theo dõi activeInstance lại bay
+  // camera (chọn xương → enterSkeletonObserve bay tới khung toàn thân
+  // 2,9 m; đang xem xương mà chọn món khác → exitSkeletonObserve bay
+  // về 'bench-close'). Bấm nhãn là thao tác chọn nhẹ để mở panel —
+  // camera phải ĐỨNG YÊN. Đặt cờ này trong onClick của nhãn (trước khi
+  // gọi onSelectInstance); effect đọc + dọn cờ rồi bỏ qua cú bay.
+  // Chọn qua chip/tìm kiếm/bấm trực tiếp KHÔNG đặt cờ nên vẫn bay
+  // camera như cũ.
+  const suppressCameraFlyRef = useRef(false);
   const microscopeEyepieceStateRef = useRef<{
     instanceId: string;
     phase: 'zooming-in' | 'observing' | 'zooming-out';
@@ -6296,9 +6307,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       onNotifyRef.current('✅ Đã đủ dao, kẹp gắp và muỗng đốt trên bàn.', 'success');
       return;
     }
-    for (const m of missing) {
-      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
-    }
+    // SỬA VÒNG 5: truyền chỉ số món trong lô để mỗi món xin một vị
+    // trí khác nhau (trước đây cùng một độ lệch → cùng một chỗ).
+    missing.forEach((m, batchIndex) => {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId, batchIndex);
+    });
     onNotifyRef.current(
       `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} cạnh lọ natri — giờ bấm "Cắt mẩu natri + gắp bằng kẹp" để lấy natri.`,
       'info',
@@ -6602,9 +6615,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       onNotifyRef.current('✅ Đã đủ dây sắt, bình tia và kẹp gắp trên bàn.', 'success');
       return;
     }
-    for (const m of missing) {
-      onNaClSpawnEquipmentRef.current?.(m.assetId, flask.instanceId);
-    }
+    // SỬA VÒNG 5: truyền chỉ số món trong lô (xem ghi chú ở trên).
+    missing.forEach((m, batchIndex) => {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, flask.instanceId, batchIndex);
+    });
     onNotifyRef.current(
       `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} cạnh bình clo — giờ bấm "Gắn mẩu than + lót cát + kẹp giữ dây sắt" để chuẩn bị dây.`,
       'info',
@@ -6883,9 +6897,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       onNotifyRef.current('✅ Đã đủ dụng cụ cho thí nghiệm Natri + Nước trên bàn.', 'success');
       return;
     }
-    for (const m of missing) {
-      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
-    }
+    // SỬA VÒNG 5: truyền chỉ số món trong lô để mỗi món xin một vị
+    // trí khác nhau (trước đây cùng một độ lệch → cùng một chỗ).
+    missing.forEach((m, batchIndex) => {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId, batchIndex);
+    });
     onNotifyRef.current(
       `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} lên bàn — giờ bật kính + găng rồi làm theo các bước.`,
       'info',
@@ -7320,6 +7336,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     );
 
     tongsObj.userData.__tongsAnimActive = true;
+    tongsObj.userData.__tongsAnimSinceMs = performance.now();
     activeTongsPickNaAnimRef.current = {
       tongsId,
       jarId,
@@ -7370,6 +7387,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     );
 
     tongsObj.userData.__tongsAnimActive = true;
+    tongsObj.userData.__tongsAnimSinceMs = performance.now();
     activeTongsDropNaAnimRef.current = {
       tongsId,
       targetId,
@@ -7742,9 +7760,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       return;
     }
-    for (const m of missing) {
-      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
-    }
+    // SỬA VÒNG 5: truyền chỉ số món trong lô để mỗi món xin một vị
+    // trí khác nhau (trước đây cùng một độ lệch → cùng một chỗ).
+    missing.forEach((m, batchIndex) => {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId, batchIndex);
+    });
     onNotifyRef.current(
       `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} lên bàn — giờ bật kính + găng rồi tự do làm thí nghiệm (không có danh sách bước).`,
       'info',
@@ -7903,9 +7923,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       );
       return;
     }
-    for (const m of missing) {
-      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId);
-    }
+    // SỬA VÒNG 5: truyền chỉ số món trong lô để mỗi món xin một vị
+    // trí khác nhau (trước đây cùng một độ lệch → cùng một chỗ).
+    missing.forEach((m, batchIndex) => {
+      onNaClSpawnEquipmentRef.current?.(m.assetId, nearId, batchIndex);
+    });
     onNotifyRef.current(
       `🧰 Đã đặt thêm ${missing.map((m) => m.label).join(', ')} lên bàn — giờ bật kính + găng rồi tự do làm thí nghiệm (không có danh sách bước).`,
       'info',
@@ -12980,6 +13002,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             };
             if (tongsObj && progress < 1) {
               tongsObj.userData.__tongsAnimActive = true;
+              tongsObj.userData.__tongsAnimSinceMs = performance.now();
               const heldNa = tongsObj.getObjectByName('tongs_sodium');
               const dipTilt = -1.22;
               let rx = tongsPickAnim.settleX;
@@ -13092,6 +13115,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
             if (tongsObj && progress < 1) {
               tongsObj.userData.__tongsAnimActive = true;
+              tongsObj.userData.__tongsAnimSinceMs = performance.now();
               const heldNa = tongsObj.getObjectByName('tongs_sodium');
               let rx = tongsDropAnim.settleX;
               let ry = BENCH_SURFACE_Y;
@@ -18935,17 +18959,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       let hits = intersectEquipmentPrecisely(pickables);
 
-      // Bộ xương người — dung sai chạm trên cảm ứng (Tran yêu cầu 15:58
-      // +07 ngày 2026-12-05: chạm vào bất kỳ khúc xương nào cũng hiện
-      // thẻ tên + chức năng): ngón tay bấm lệch khỏi xương mỏng (ngón
-      // tay, xương sườn, đốt sống) vài cm thì tia ray trượt hẳn, tap bị
-      // tính là chạm khoảng trống → bỏ chọn, không mở được thẻ. Khi tia
-      // không trúng thiết bị nào mà đi trong 0,12 m của một vùng xương
-      // thì tổng hợp một hit giả vào nhóm vùng gần nhất để nhánh xử lý
-      // phía dưới chạy như bấm trúng xương thật (chọn vùng + mở thẻ +
-      // kéo được). Chỉ áp dụng cho cảm ứng; chuột vốn chính xác nên
-      // trượt là trượt, giữ nguyên.
-      if (hits.length === 0 && e.pointerType === 'touch') {
+      // Bộ xương người — dung sai chạm (Tran yêu cầu 15:58 +07 ngày
+      // 2026-12-05: chạm vào bất kỳ khúc xương nào cũng hiện thẻ tên +
+      // chức năng): bấm lệch khỏi xương mỏng (ngón tay, xương sườn, đốt
+      // sống) vài cm thì tia ray trượt hẳn, tap bị tính là chạm khoảng
+      // trống → bỏ chọn, không mở được thẻ. Khi tia không trúng thiết
+      // bị nào mà đi trong 0,12 m của một vùng xương thì tổng hợp một
+      // hit giả vào nhóm vùng gần nhất để nhánh xử lý phía dưới chạy
+      // như bấm trúng xương thật (chọn vùng + mở thẻ + kéo được).
+      //
+      // SỬA VÒNG 5 (lỗi Preview vòng 4 — kéo xương bằng chuột không
+      // lăn): trước đây chỉ áp cho cảm ứng ("chuột vốn chính xác nên
+      // trượt là trượt"), nhưng lồng ngực xương sườn CHỦ YẾU LÀ KHE
+      // HỞ — chuột bấm/kéo vào thân xương rất dễ rơi vào khe giữa 2
+      // xương sườn, tia trượt, đường kéo riêng không khởi động mà chỉ
+      // xoay camera. Mở dung sai cho cả chuột: tổng hợp chỉ chạy khi
+      // tia KHÔNG trúng thiết bị nào (hits.length === 0) nên không
+      // cướp hit của món khác; bấm khoảng trống cách xương > 0,12 m
+      // vẫn là bấm ra ngoài như cũ.
+      if (hits.length === 0) {
         for (const [instId, group] of instanceObjectsRef.current) {
           const inst = instancesRef.current.find(
             (i) => i.instanceId === instId,
@@ -21227,10 +21259,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       // này (đăng ký sớm hơn), nên chốt này chỉ bảo vệ được nước đi SAU —
       // vì vậy orbit còn phải luôn ở trạng thái tắt trong suốt lần kéo, xem
       // thêm chốt ở pointerdown và chốt hủy kéo dưới đây.
+      // SỬA VÒNG 5 (lỗi Preview vòng 4 — kéo lăn xương không Shift vẫn
+      // không được): đường kéo lăn xương riêng (activeSkeletonDragRef)
+      // bị THIẾU khỏi danh sách này — orbit chỉ tắt MỘT lần ở
+      // pointerdown; bất cứ đoạn code nào bật lại orbit giữa chừng
+      // (đổi chọn, bay camera, hủy kéo khác) cũng không bị tắt lại,
+      // nên kéo xương thành xoay camera. Bổ sung vào cả 2 danh sách
+      // chốt dưới (tắt orbit + không hủy kéo).
       if (
         dragStateRef.current.isDragging ||
         pendingGrab ||
         activeSkeletonBoneDragRef.current ||
+        activeSkeletonDragRef.current ||
         activeLaserOpticsDrag ||
         laserOpticsDraggingRef.current ||
         activeRotateRingDrag ||
@@ -21277,6 +21317,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         (pendingGrab ||
           dragStateRef.current.isDragging ||
           activeSkeletonBoneDragRef.current ||
+          activeSkeletonDragRef.current ||
           activeGizmoDrag ||
           activeRheostatDrag ||
           activeMagneticDrag ||
@@ -28475,18 +28516,26 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   );
 
   // Thoát chế độ xem xương: tắt highlight, bỏ chọn, về góc nhìn chuẩn.
-  const exitSkeletonObserve = useCallback(() => {
-    const prev = skeletonObserveRef.current;
-    if (prev) {
-      const obj = instanceObjectsRef.current.get(prev.instanceId);
-      const rt = getSkeletonRuntime(obj);
-      if (rt) setSkeletonRegionHighlight(rt, null, null);
-    }
-    skeletonHoverRef.current = null;
-    setSkeletonHoverLabel(null);
-    applySkeletonObserve(null);
-    handleFocusCameraPreset('bench-close');
-  }, [applySkeletonObserve, handleFocusCameraPreset]);
+  // opts.flyCamera = false: chỉ thoát chế độ xem, camera đứng yên
+  // (dùng khi chọn món khác bằng cách bấm NHÃN — xem
+  // suppressCameraFlyRef; bấm nhãn không được làm camera nhảy).
+  const exitSkeletonObserve = useCallback(
+    (opts?: { flyCamera?: boolean }) => {
+      const prev = skeletonObserveRef.current;
+      if (prev) {
+        const obj = instanceObjectsRef.current.get(prev.instanceId);
+        const rt = getSkeletonRuntime(obj);
+        if (rt) setSkeletonRegionHighlight(rt, null, null);
+      }
+      skeletonHoverRef.current = null;
+      setSkeletonHoverLabel(null);
+      applySkeletonObserve(null);
+      if (opts?.flyCamera !== false) {
+        handleFocusCameraPreset('bench-close');
+      }
+    },
+    [applySkeletonObserve, handleFocusCameraPreset],
+  );
 
   // Tháo rời từng vùng xương — đồng bộ id các vùng đang tháo từ runtime
   // (Skeleton3D) sang state React để panel SkeletonControls hiển thị.
@@ -28988,17 +29037,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   useEffect(() => {
     const arch = activeAsset?.geometry.proceduralArchetype;
     const obs = skeletonObserveRef.current;
+    // SỬA VÒNG 5 (lỗi phụ Preview vòng 4 — bấm NHÃN làm camera nhảy):
+    // bấm nhãn chỉ là chọn nhẹ để mở panel, camera phải đứng yên —
+    // cờ suppressCameraFlyRef do onClick của nhãn đặt trước khi gọi
+    // onSelectInstance. Đọc + dọn cờ ngay tại đây (effect chạy đồng
+    // bộ sau lần chọn đó); chọn qua chip/tìm kiếm/bấm trực tiếp không
+    // đặt cờ nên vẫn bay camera như cũ.
+    const suppressFly = suppressCameraFlyRef.current;
+    suppressCameraFlyRef.current = false;
     if (activeInstance && arch === 'skeleton') {
       if (!obs || obs.instanceId !== activeInstance.instanceId) {
         // Chạm trực tiếp trên xương đang diễn ra thì HOÃN bay camera:
         // pointerup sẽ bay sau khi xác nhận là chạm nhẹ; còn nếu đang
         // kéo thì không bay để xương đi theo tay (xem skeletonTapRef).
         enterSkeletonObserve(activeInstance.instanceId, null, {
-          focusCamera: skeletonTapRef.current === null,
+          focusCamera: !suppressFly && skeletonTapRef.current === null,
         });
       }
     } else if (obs) {
-      exitSkeletonObserve();
+      exitSkeletonObserve({ flyCamera: !suppressFly });
     }
   }, [activeInstance, activeAsset, enterSkeletonObserve, exitSkeletonObserve]);
 
@@ -31214,6 +31271,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               type="button"
               onClick={() => {
                 labSoundEngine.play('ui-toggle', 0.65);
+                // SỬA VÒNG 5 (lỗi phụ Preview vòng 4 — bấm nhãn làm
+                // camera nhảy/lùi xa): bấm nhãn chỉ chọn món để mở
+                // panel, KHÔNG bay camera — đặt cờ để effect
+                // activeInstance bỏ qua cú bay (chọn xương thì vào
+                // chế độ xem nhưng không bay tới khung toàn thân; đang
+                // xem xương mà chọn món khác thì thoát chế độ xem nhưng
+                // không bay về 'bench-close').
+                suppressCameraFlyRef.current = true;
                 onSelectInstance(lbl.instanceId);
               }}
               onContextMenu={(e) => {

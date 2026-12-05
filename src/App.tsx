@@ -50,6 +50,7 @@ import {
 import { findDippedStripInVessel } from './nghiep-vu/ghep-mau-giay-thu';
 import { computePascalSimulationMetrics } from './phong-lab-3d/mo-hinh-dung-cu-3d';
 import {
+  computeNaClSpawnOffset,
   emptyBenchScene,
   isListableCatalogAsset,
   resolveSpawnPosition,
@@ -1500,12 +1501,11 @@ export default function App() {
             ? rawPosZ
             : Math.max(-0.675, Math.min(0.675, rawPosZ));
 
-        // Kéo-thả món đã có trên bàn: nếu vị trí thả trùng đúng chỗ
-        // instance cùng loại đang đứng (đặc biệt khi raycast trượt → rơi
-        // về tâm bàn giữa đám đồ) thì đẩy nhẹ sang chỗ trống gần nhất
-        // để món mới không chui hẳn dưới món cũ khiến người dùng tưởng
-        // "kéo không được". Chỉ áp dụng khi vị trí do người dùng thả
-        // (customPosM); đặt bằng nút vẫn dùng vị trí xoắn ốc tự động.
+        // Rải món mới ra chỗ trống trên bàn (tránh chồng lên món đã có):
+        // nếu vị trí xin trùng đúng chỗ instance đang đứng (đặc biệt khi
+        // raycast trượt → rơi về tâm bàn giữa đám đồ) thì đẩy nhẹ sang
+        // chỗ trống gần nhất để món mới không chui hẳn dưới món cũ
+        // khiến người dùng tưởng "kéo không được".
         let finalPosX = posX;
         let finalPosZ = posZ;
         if (customPosM && archSpawn === 'skeleton') {
@@ -1514,31 +1514,47 @@ export default function App() {
           const clamped = clampSkeletonFloorPosition(posX, posZ);
           finalPosX = clamped.x;
           finalPosZ = clamped.z;
-        } else if (customPosM) {
-          // SỬA (lỗi phụ Preview vòng 3, 05/12/2026): trước đây chỉ
-          // tránh trùng CÙNG LOẠI nên 4 món KHÁC LOẠI thả về cùng tâm
-          // bàn (raycast trượt) vẫn chồng đúng 1 chỗ, nhãn chồng chéo.
-          // Giờ tránh TẤT CẢ món đang có trên bàn (trừ đồ đứng trên
-          // sàn phòng như bộ xương) với khoảng cách tối thiểu 0,16 m
-          // để món mới rải ra chỗ trống thật sự.
-          const occupiedBench = prev.instances
-            .filter(
-              (i) =>
-                i.visible && i.parentZone !== 'room-floor',
-            )
-            .map(
-              (i) =>
-                [
-                  i.transform.positionM[0],
-                  0,
-                  i.transform.positionM[2],
-                ] as [number, number, number],
+        } else if (archSpawn !== 'skeleton') {
+          // SỬA VÒNG 5 (lỗi Preview vòng 4 — 4 món đặt lên bàn vẫn
+          // chồng cụm): trước đây CHỈ kéo-thả (customPosM) mới rải ra
+          // chỗ trống; đặt bằng nút dùng vị trí xoắn ốc quanh tâm bàn
+          // (bán kính tối đa 0,43 m) nên bình clo + lọ natri + dao +
+          // kẹp dồn cụm giữa bàn, chồng lên 7 món demo đã chiếm dải
+          // giữa — kẹp nằm sau/dưới bình clo, dao nằm sau lọ natri.
+          // Giờ ĐẶT BẰNG NÚT cũng rải như kéo-thả (trừ vị trí đặc biệt
+          // có chủ ý: laser đặt theo hàng, quang học đặt theo tia).
+          // Đặt bằng nút được tìm xa hơn (0,8 m) để thoát khỏi dải
+          // giữa đang chật; kéo-thả giữ 0,4 m như cũ.
+          const isSpecialPlacement =
+            (!customPosM && archSpawn === 'laser-3beam-source') ||
+            (!customPosM && isOpticArchetype(archSpawn));
+          if (!isSpecialPlacement) {
+            // SỬA (lỗi phụ Preview vòng 3, 05/12/2026): trước đây chỉ
+            // tránh trùng CÙNG LOẠI nên 4 món KHÁC LOẠI thả về cùng tâm
+            // bàn (raycast trượt) vẫn chồng đúng 1 chỗ, nhãn chồng chéo.
+            // Giờ tránh TẤT CẢ món đang có trên bàn (trừ đồ đứng trên
+            // sàn phòng như bộ xương) với khoảng cách tối thiểu 0,16 m
+            // để món mới rải ra chỗ trống thật sự.
+            const occupiedBench = prev.instances
+              .filter(
+                (i) =>
+                  i.visible && i.parentZone !== 'room-floor',
+              )
+              .map(
+                (i) =>
+                  [
+                    i.transform.positionM[0],
+                    0,
+                    i.transform.positionM[2],
+                  ] as [number, number, number],
+              );
+            [finalPosX, , finalPosZ] = resolveSpawnPosition(
+              [posX, 0, posZ],
+              occupiedBench,
+              0.16,
+              customPosM ? 0.4 : 0.8,
             );
-          [finalPosX, , finalPosZ] = resolveSpawnPosition(
-            [posX, 0, posZ],
-            occupiedBench,
-            0.16,
-          );
+          }
         }
 
         const defaultCap = asset.scientificProperties.capacity
@@ -2080,7 +2096,7 @@ export default function App() {
   // instance (VD: dao/kẹp/muỗng cạnh lọ natri, đĩa thủy tinh cạnh bình
   // clo). Không đặt trùng nếu dụng cụ đó đã có trên bàn.
   const handleNaClSpawnEquipment = useCallback(
-    (assetId: string, nearInstanceId: string) => {
+    (assetId: string, nearInstanceId: string, batchIndex = 0) => {
       const near = scene.instances.find((i) => i.instanceId === nearInstanceId);
       if (!near) return;
       const alreadyThere = scene.instances.some(
@@ -2089,9 +2105,15 @@ export default function App() {
       if (alreadyThere) return;
       const asset = assetsMap.get(assetId);
       const [nx, , nz] = near.transform.positionM;
-      const placedCount = scene.instances.filter((i) => i.visible).length;
-      const offsetX = 0.12 + (placedCount % 3) * 0.12;
-      const offsetZ = 0.08 + Math.floor((placedCount % 9) / 3) * 0.1;
+      // SỬA VÒNG 5 (lỗi Preview vòng 4 — 4 món đặt lên bàn vẫn chồng
+      // cụm): trước đây độ lệch tính từ `placedCount` (tổng số món
+      // đang có) — nút "Đặt đủ dụng cụ" gọi hàm này 3 lần trong MỘT
+      // vòng lặp đồng bộ, state chưa kịp cập nhật nên cả 3 lần thấy
+      // cùng một placedCount → cùng một vị trí yêu cầu. Giờ độ lệch
+      // tính từ chỉ số của món trong lô (batchIndex do bên gọi truyền)
+      // nên mỗi món xin một vị trí khác nhau ngay từ đầu; vị trí cuối
+      // vẫn qua resolveSpawnPosition trong handleAddAssetToScene.
+      const [offsetX, offsetZ] = computeNaClSpawnOffset(batchIndex);
       handleAddAssetToScene(
         assetId,
         [

@@ -85,9 +85,10 @@ function isOccupied(
  * Tính vị trí sinh instance khi thả dụng cụ xuống bàn.
  * Giữ đúng vị trí thả khi còn trống; nếu đã có instance đang đứng
  * trong vòng `minGapM` (đặc biệt khi raycast trượt → rơi về tâm bàn)
- * thì đẩy nhẹ sang chỗ trống gần nhất (8 hướng, 5 vòng bán kính) để
- * món mới không chui hẳn dưới món cũ khiến người dùng tưởng "không
- * thêm được". Luôn kẹp trong giới hạn bàn.
+ * thì đẩy nhẹ sang chỗ trống gần nhất (8 hướng, các vòng bán kính
+ * tới `maxSearchRadiusM`) để món mới không chui hẳn dưới món cũ
+ * khiến người dùng tưởng "không thêm được". Luôn kẹp trong giới hạn
+ * bàn.
  *
  * SỬA (lỗi phụ Preview vòng 3, 05/12/2026): trước đây App.tsx chỉ
  * truyền các instance CÙNG LOẠI vào `occupied` nên 4 món KHÁC LOẠI
@@ -96,11 +97,20 @@ function isOccupied(
  * (món thí nghiệm rộng 10–25 cm nên 5 cm vẫn chồng nhau); cùng loại
  * giữ mặc định 0,05 m. Bán kính tìm mở rộng tới 0,40 m để bàn đông
  * vẫn tìm được chỗ trống.
+ *
+ * SỬA VÒNG 5 (lỗi Preview vòng 4 — 4 món đặt lên bàn vẫn chồng cụm):
+ * giữa bàn đã chật (7 món demo + bình clo + lọ natri chen nhau trong
+ * vòng 0,5 m) nên tìm tới 0,4 m vẫn không có chỗ trống → hàm lặng lẽ
+ * giữ nguyên vị trí yêu cầu (chồng nhau). Đặt bằng nút được tìm xa
+ * hơn (maxSearchRadiusM = 0,8 m, gần nửa chiều rộng bàn) để luôn
+ * thoát ra chỗ trống thật; kéo-thả giữ 0,4 m như cũ (người dùng thả
+ * đâu thì món ở gần đó, không nhảy xa bất ngờ).
  */
 export function resolveSpawnPosition(
   requested: SpawnPosition,
   occupied: ReadonlyArray<SpawnPosition>,
   minGapM: number = SAME_ASSET_MIN_GAP_M,
+  maxSearchRadiusM: number = 0.4,
 ): SpawnPosition {
   const x0 = clampSpawn(requested[0], SPAWN_LIMIT_X_M);
   const z0 = clampSpawn(requested[2], SPAWN_LIMIT_Z_M);
@@ -117,7 +127,10 @@ export function resolveSpawnPosition(
     [-1, 1],
     [-1, -1],
   ];
-  for (const radius of [0.08, 0.16, 0.24, 0.32, 0.4]) {
+  const radii = [0.08, 0.16, 0.24, 0.32, 0.4, 0.48, 0.56, 0.64, 0.72, 0.8].filter(
+    (r) => r <= maxSearchRadiusM + 1e-9,
+  );
+  for (const radius of radii) {
     for (const [dx, dz] of directions) {
       const x = clampSpawn(x0 + dx * radius, SPAWN_LIMIT_X_M);
       const z = clampSpawn(z0 + dz * radius, SPAWN_LIMIT_Z_M);
@@ -128,6 +141,26 @@ export function resolveSpawnPosition(
   }
   // Bàn quá chật: giữ vị trí yêu cầu (món vẫn được thêm, chỉ chồng nhau).
   return [x0, requested[1], z0];
+}
+
+/**
+ * Độ lệch đặt dụng cụ "cạnh" một món neo (lọ natri / bình clo) khi nút
+ * "Đặt đủ dụng cụ" đặt nhiều món cùng lúc (handleNaClSpawnEquipment,
+ * App.tsx).
+ *
+ * SỬA VÒNG 5 (lỗi Preview vòng 4 — 4 món đặt lên bàn vẫn chồng cụm):
+ * trước đây độ lệch tính từ `placedCount` (tổng số món đang có trên
+ * bàn) — nhưng nút đặt 3 món trong MỘT vòng lặp đồng bộ, state React
+ * chưa kịp cập nhật nên cả 3 lần gọi thấy cùng một `placedCount` →
+ * cùng một độ lệch → cùng một vị trí yêu cầu. Độ lệch giờ tính từ
+ * CHỈ SỐ CỦA MÓN TRONG LÔ (batchIndex: 0, 1, 2, ...) nên mỗi món xin
+ * một vị trí khác nhau ngay từ đầu: lệch sang phải từng bậc 0,16 m
+ * (đủ khoảng cách tối thiểu), mỗi 3 món xuống một hàng mới. Vị trí
+ * cuối vẫn qua resolveSpawnPosition để tránh đồ đã có trên bàn.
+ */
+export function computeNaClSpawnOffset(batchIndex: number): [number, number] {
+  const i = Math.max(0, Math.floor(batchIndex));
+  return [0.12 + (i % 3) * 0.16, 0.08 + Math.floor(i / 3) * 0.16];
 }
 
 /**

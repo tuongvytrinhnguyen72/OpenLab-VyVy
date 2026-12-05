@@ -626,10 +626,15 @@ function testTongsRebuildDetails(): void {
       mNa.getObjectByName('tongs_zinc')?.visible === false,
   );
   // F11 (sửa vòng 3, 05/12/2026 — lỗi quan trọng nhất): mẩu natri đang
-  // giữ phải HIỆN RÕ trên đầu kẹp — to (12×8×12 mm), màu bạc mặt cắt
-  // mới 0xf2f5f7 (khác hẳn inox #D1D5DB), lòi qua khỏi đầu mũi và nhô
-  // lên trên mặt nhánh khi kẹp đã khép. Mẩu cũ 11,2×5,3×6,8 mm màu
-  // inox nằm lọt thỏm giữa 2 đầu mũi khép nên phóng to cũng không thấy.
+  // giữ phải HIỆN RÕ trên đầu kẹp — to, màu bạc mặt cắt mới 0xf2f5f7
+  // (khác hẳn inox #D1D5DB), lòi qua khỏi đầu mũi và nhô lên trên mặt
+  // nhánh khi kẹp đã khép. Mẩu cũ 11,2×5,3×6,8 mm màu inox nằm lọt
+  // thỏm giữa 2 đầu mũi khép nên phóng to cũng không thấy.
+  // SỬA VÒNG 5 (lỗi Preview vòng 4 — mẩu VẪN không thấy): vật liệu cũ
+  // là gương (metalness 0,95 / roughness 0,08) phản chiếu tối trong
+  // Preview nên mẩu bạc hóa ra tối, lẫn vào nhánh inox. Mẩu vòng 5:
+  // 14×10×14 mm, bạc MỜ (metalness 0,45 / roughness 0,42), lòi 8 mm
+  // qua đầu mũi, nhô ~3,6 mm trên mặt nhánh.
   {
     const piece = mNa.getObjectByName('tongs_sodium');
     const pieceMesh = piece instanceof THREE.Mesh ? piece : null;
@@ -638,14 +643,16 @@ function testTongsRebuildDetails(): void {
       | THREE.MeshStandardMaterial
       | undefined;
     check(
-      'F11. Mẩu natri đang giữ: hộp 12×8×12 mm, màu bạc mặt cắt mới 0xf2f5f7',
+      'F11. Mẩu natri đang giữ: hộp 14×10×14 mm, màu bạc mặt cắt mới 0xf2f5f7, vật liệu mờ',
       geo !== undefined &&
-        approx(geo.parameters.width, 0.012, 0.0005) &&
-        approx(geo.parameters.height, 0.008, 0.0005) &&
-        approx(geo.parameters.depth, 0.012, 0.0005) &&
+        approx(geo.parameters.width, 0.014, 0.0005) &&
+        approx(geo.parameters.height, 0.01, 0.0005) &&
+        approx(geo.parameters.depth, 0.014, 0.0005) &&
         mat !== undefined &&
-        mat.color.getHex() === 0xf2f5f7,
-      `geo=${geo?.parameters.width}x${geo?.parameters.height}x${geo?.parameters.depth} color=${mat?.color.getHexString()}`,
+        mat.color.getHex() === 0xf2f5f7 &&
+        mat.metalness <= 0.6 &&
+        mat.roughness >= 0.3,
+      `geo=${geo?.parameters.width}x${geo?.parameters.height}x${geo?.parameters.depth} color=${mat?.color.getHexString()} m=${mat?.metalness} r=${mat?.roughness}`,
     );
     // Kẹp khép (đang giữ) mà mẩu vẫn lòi ra: hộp bao của mẩu vượt qua
     // đầu mũi (x > 0,072) và cao hơn mặt trên nhánh (y > 0,0075).
