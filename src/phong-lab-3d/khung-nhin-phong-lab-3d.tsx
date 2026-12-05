@@ -6704,8 +6704,8 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     onUpdateInstanceStateRef.current?.(dish.instanceId, patch);
     // TÁI SỬ DỤNG (Q8): KHÔNG làm bình chất thải riêng, KHÔNG giữ cờ
     // solutionDisposed làm trạng thái bền — xử lý chất thải xong thì
-    // RESET BÀN lại (bàn trống hoàn toàn, theo đúng luật reset đã có
-    // — onResetScene dùng emptyBenchScene).
+    // RESET BÀN lại (bàn trống, bộ xương đứng sàn phòng ở lại, theo đúng
+    // luật reset đã có — onResetScene dùng emptyBenchScene).
     if (
       action.type === 'dispose-solution' &&
       result.ok &&
@@ -14171,6 +14171,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             )
           ) {
             needsMoreFrames = true;
+          }
+
+          // SỬA (lỗi Preview vòng cuối 05/12/2026): đồng hồ tự về 00:00 khi
+          // chuyển chế độ học sinh/quản trị vì chuyển chế độ unmount toàn
+          // bộ viewport — thời gian chạy chỉ sống trong runtime (đột biến
+          // trực tiếp) mà không ghi bền vào instanceState. Ghi bền mỗi
+          // khi lệch ≥ 1 s (giới hạn tần suất để không spam setState); khi
+          // viewport dựng lại, syncDigitalTimerFromInstanceState khôi phục
+          // elapsedTime từ instanceState.
+          for (const tEntry of digitalTimerEntries) {
+            const dtRt = getDigitalTimerRuntime(tEntry.group);
+            if (!dtRt) continue;
+            const stored =
+              tEntry.instance.instanceState?.timerElapsedSec ?? 0;
+            if (Math.abs(dtRt.elapsedTime - stored) >= 1) {
+              onUpdateInstanceStateRef.current?.(tEntry.instanceId, {
+                timerElapsedSec: dtRt.elapsedTime,
+              });
+            }
           }
 
           // Quả lắc con lắc đơn: dao động TRƯỚC khối cổng quang để vị
@@ -27046,7 +27065,9 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
       const zoomIn = e.deltaY < 0;
       const wheelStep = THREE.MathUtils.clamp(Math.abs(e.deltaY) / 100, 0.45, 1.35);
-      let s = zoomIn ? Math.pow(0.84, wheelStep) : Math.pow(1.18, wheelStep);
+      // SỬA (lỗi Preview vòng cuối 05/12/2026): cuộn chuột quá nhạy
+      // (16–18%/nấc) dễ lạc vào tường/mặt bàn — làm nhẹ còn ~10%/nấc.
+      let s = zoomIn ? Math.pow(0.9, wheelStep) : Math.pow(1.11, wheelStep);
 
       const currentDist = camera.position.distanceTo(focusPoint);
       if ((zoomIn && currentDist < 0.08) || (!zoomIn && currentDist > 8.2)) {
@@ -27943,7 +27964,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
       const obj = instanceObjectsRef.current.get(instanceId);
       const rt = getSkeletonRuntime(obj);
       if (rt) setSkeletonRegionHighlight(rt, null, regionId);
-      focusSkeletonCamera(instanceId, regionId);
+      // SỬA (lỗi Preview vòng cuối 05/12/2026): vào chế độ 360° phải khung
+      // TOÀN THÂN trước (đầu tới chân đế, focusDistanceM 2,9 m) — trước đây
+      // focus thẳng vào vùng vừa bấm (0,55–0,9 m) nên camera zoom sát,
+      // đầu/hộp sọ bị cắt ở mép trên. Vùng vừa bấm vẫn được chọn + mở thẻ
+      // thông tin; muốn xem gần vùng đó thì bấm tên vùng trong bảng điều
+      // khiển (onSelectRegion vẫn focus gần như cũ).
+      focusSkeletonCamera(instanceId, null);
     },
     [applySkeletonObserve, focusSkeletonCamera],
   );
@@ -34006,11 +34033,31 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                           }
                         }}
                         onResetView={() => {
+                          // "Đặt lại góc nhìn" phải về khung TOÀN THÂN (đầu
+                          // tới chân đế) — trước đây focus lại đúng vùng đang
+                          // chọn nên nút bấm xong camera vẫn zoom sát, tưởng
+                          // như nút không hoạt động (lỗi phụ Preview vòng
+                          // cuối 05/12/2026). Bỏ chọn vùng để bảng khớp với
+                          // góc nhìn toàn thân.
                           const obs = skeletonObserveRef.current;
-                          focusSkeletonCamera(
+                          if (obs) {
+                            applySkeletonObserve({
+                              ...obs,
+                              selectedRegionId: null,
+                            });
+                          }
+                          const obj = instanceObjectsRef.current.get(
                             activeInstance.instanceId,
-                            obs?.selectedRegionId ?? null,
                           );
+                          const rt = getSkeletonRuntime(obj);
+                          if (rt) {
+                            setSkeletonRegionHighlight(
+                              rt,
+                              skeletonHoverRef.current,
+                              null,
+                            );
+                          }
+                          focusSkeletonCamera(activeInstance.instanceId, null);
                         }}
                         onExit={() => {
                           exitSkeletonObserve();

@@ -179,13 +179,17 @@ console.log('C. Công thức LaTeX → Unicode (lỗi 4)');
   );
 }
 
-console.log('D. Số đếm 116 vs 129 (lỗi Preview 05/12/2026 — KHÔNG phải thiếu món)');
+console.log('D. Số đếm 111 vs 124 (lỗi Preview 05/12/2026 — KHÔNG phải thiếu món)');
 {
-  // Trang chủ + thư viện hiện "116 thiết bị" trong khi catalog có 129 mục.
+  // Trang chủ + thư viện hiện "111 thiết bị" trong khi catalog có 124 mục.
   // Không thiếu món nào: 13 mục bị trừ là 13 THIẾT BỊ đã xóa vĩnh viễn theo
   // danh sách chủ đích permanentlyDeletedAssets.json (còn nằm trong
   // mockCatalog làm dữ liệu, nhưng repository lọc ra lúc chạy); 13 mẫu vật
   // còn đủ, nằm ở tab riêng "Vật mẫu" trong thư viện.
+  // SỬA (số đếm nhất quán 05/12/2026): tooltip mạng nơ-ron trước đây ghi
+  // số thô 124 (111 thiết bị + 13 mẫu vật) gây nhầm với số live 111 —
+  // nay modal nhận số live từ App (98 thiết bị + 13 mẫu vật) và ghi rõ
+  // "Tổng mạng: 124 nút · Danh mục hiện có: 111 mục".
   const catalogIds = new Set(MOCK_EQUIPMENT_ASSETS.map((a) => a.assetId));
   const deletedList = permanentlyDeletedAssets as unknown as string[];
   const deletedPresent = deletedList.filter((id) => catalogIds.has(id));
@@ -228,9 +232,23 @@ console.log('D. Số đếm 116 vs 129 (lỗi Preview 05/12/2026 — KHÔNG ph�
     'utf8',
   );
   check(
-    'D1f Thư viện có tab riêng "Vật mẫu" cho 13 mẫu vật (không bị chìm trong 116)',
+    'D1f Thư viện có tab riêng "Vật mẫu" cho 13 mẫu vật (không bị chìm trong 111)',
     sidebarSrc.includes("{ id: 'specimens', label: 'Vật mẫu' }") &&
       sidebarSrc.includes("asset.kind === 'specimen'"),
+  );
+  // D1g: tooltip mạng nơ-ron dùng số đếm LIVE từ App (98 thiết bị + 13 mẫu
+  // vật = 111 mục hiện có), không dùng số thô 124 nữa.
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  const modalSrc = readFileSync(
+    'src/giao-dien/hop-thoai/mang-thiet-bi-no-ron.tsx',
+    'utf8',
+  );
+  check(
+    'D1g App truyền số đếm live (98 thiết bị + 13 mẫu vật) vào modal mạng nơ-ron, tooltip ghi "Danh mục hiện có"',
+    appSrc.includes('catalogEquipmentCount={liveEquipmentCount}') &&
+      appSrc.includes('catalogSpecimenCount={liveSpecimenCount}') &&
+      modalSrc.includes('Danh mục hiện có:') &&
+      modalSrc.includes('liveEquipmentCount + liveSpecimenCount'),
   );
 }
 

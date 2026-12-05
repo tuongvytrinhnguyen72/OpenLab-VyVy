@@ -82,10 +82,15 @@ export const SKELETON_FILTER_LABELS: Record<SkeletonFilter, string> = {
 /** Điểm ngắm + khoảng cách camera cho toàn thân. */
 export const SKELETON_FOCUS_WHOLE = {
   focusLocal: { x: 0, y: 0.95, z: 0 },
-  // 2,9 m: toàn thân cao 1,77 m lọt khung cả màn hình ngang (FOV 54°) lẫn
-  // màn hình dọc điện thoại (FOV 50°, khung hẹp) với biên an toàn; trước
-  // đây 1,7 m chỉ vừa đủ màn hình ngang, chân đế đã bị cắt mất.
-  focusDistanceM: 2.9,
+  // 3,2 m: toàn thân cao 1,77 m lọt khung cả màn hình ngang (FOV 54°) lẫn
+  // màn hình dọc điện thoại (FOV 50°, khung hẹp) với biên an toàn — kể cả
+  // khi vào chế độ 360° lúc xương đang xoay nghiêng (yaw ≠ 0): hướng nhìn
+  // khi đó có thể bị kẹp giới hạn phòng bóp ngắn lại còn ~2,2 m, vẫn đủ
+  // biên cho đầu (0,83 m trên điểm ngắm) và chân đế (0,95 m dưới điểm
+  // ngắm). Trước đây 2,9 m chỉ vừa đủ màn hình ngang, chân đế đã bị cắt
+  // mất; và ở yaw = π (xương quay lưng lại) kẹp phòng bóp còn ~2,0 m thì
+  // chân đế chạm đúng mép khung màn dọc.
+  focusDistanceM: 3.2,
 } as const;
 
 /** Tốc độ xoay tự động 360° (rad/s) — một vòng mất ~21 s. */

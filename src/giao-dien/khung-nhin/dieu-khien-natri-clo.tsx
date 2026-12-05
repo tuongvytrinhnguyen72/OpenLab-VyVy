@@ -154,6 +154,30 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
             chuẩn 0,5 g, gắp bằng kẹp kim loại dài. Đậy kín nắp ngay sau khi
             lấy để natri không bị oxi hóa ngoài không khí.
           </p>
+          {/* SỬA (lỗi Preview vòng cuối 05/12/2026): bấm "Mở nắp" khi chưa
+              bật đồ bảo hộ thì máy trạng thái chặn lại (đúng theo đặc tả:
+              phải bật kính/găng trước khi thao tác hóa chất) nhưng panel
+              không hiện lý do gì — người dùng tưởng nút hỏng, nắp vẫn đậy,
+              nút chọn khối lượng vẫn mờ, kẹp cũng không gắp được (kẹp chỉ
+              gắp khi nắp đã mở). Hiện rõ gợi ý + nút bật đồ bảo hộ ngay
+              trong panel này để sửa được trong 1 lần bấm. */}
+          {!expState.ppeOn && (
+            <div className="space-y-1.5 rounded-lg border border-amber-400/60 bg-amber-500/10 px-2.5 py-2">
+              <p className="text-xs leading-relaxed text-amber-200">
+                ⚠️ Chưa bật đồ bảo hộ — phải bật kính bảo hộ + găng tay
+                trước khi mở lọ natri (nếu không bấm "Mở nắp" sẽ không mở
+                được).
+              </p>
+              <button
+                type="button"
+                className={BTN_PRIMARY}
+                onClick={() => stepAction({ type: 'toggle-ppe' })}
+                disabled={!hasFlask}
+              >
+                🥽 Bật kính bảo hộ + găng tay
+              </button>
+            </div>
+          )}
           <button
             type="button"
             className={BTN_PRIMARY}
@@ -180,6 +204,13 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
             onChoose={(m) => stepAction({ type: 'choose-mass', massG: m })}
             disabled={!hasFlask || !instance.instanceState.naClSodiumCapOpen}
           />
+          {hasFlask &&
+            expState.ppeOn &&
+            !instance.instanceState.naClSodiumCapOpen && (
+              <p className="text-xs text-amber-300">
+                Mở nắp lọ trước rồi mới chọn khối lượng mẩu natri.
+              </p>
+            )}
           <button
             type="button"
             className={BTN_DANGER}

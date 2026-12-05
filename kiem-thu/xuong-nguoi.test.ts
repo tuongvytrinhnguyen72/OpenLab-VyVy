@@ -688,8 +688,8 @@ function testFocusFraming(): void {
     `got (${focus.x.toFixed(2)}, ${focus.y.toFixed(2)}, ${focus.z.toFixed(2)})`,
   );
   check(
-    'E1b Khoảng cách focus toàn thân 2,9 m (đủ biên cho màn hình dọc)',
-    approx(distWhole, 2.9),
+    'E1b Khoảng cách focus toàn thân 3,2 m (đủ biên cho màn hình dọc, kể cả khi vào 360° lúc xương đang xoay nghiêng)',
+    approx(distWhole, 3.2),
     `got ${distWhole}`,
   );
   getSkeletonRegionFocusWorld(rt, 'femur', focus);

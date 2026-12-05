@@ -16,8 +16,9 @@
  *  B. 5 món kéo lỗi: có trong catalog đúng archetype, dựng được model thật
  *     (buildProceduralEquipmentGroup), thêm trùng vẫn tạo instance thứ 2
  *     ở vị trí nhìn thấy được (resolveSpawnPosition đẩy nhẹ ra chỗ trống).
- *  C. Đặt lại bàn thí nghiệm: bàn TRỐNG HOÀN TOÀN (instances: []), các
- *     thuộc tính khác của scene giữ nguyên.
+ *  C. Đặt lại bàn thí nghiệm: bàn TRỐNG (0 món trên bàn) nhưng bộ xương
+ *     đứng sàn phòng ở lại (emptyBenchScene giữ instance room-floor),
+ *     các thuộc tính khác của scene giữ nguyên.
  *  D. Ẩn mẩu giấy pH (OL3D-EQP-PHP-0002) khỏi danh sách chọn nhưng entry +
  *     node nơ-ron + model sinh mẩu khi xé giấy vẫn còn nguyên.
  */
@@ -189,7 +190,7 @@ function testDragFailItems(): void {
 }
 
 // ---------------------------------------------------------------------------
-// C. Đặt lại bàn thí nghiệm → bàn TRỐNG HOÀN TOÀN
+// C. Đặt lại bàn thí nghiệm → bàn TRỐNG (nhưng bộ xương đứng sàn phòng ở lại)
 // ---------------------------------------------------------------------------
 function testEmptyBenchReset(): void {
   console.log('C. Đặt lại bàn thí nghiệm phải trống hoàn toàn:');
@@ -204,7 +205,22 @@ function testEmptyBenchReset(): void {
     `instances=${demo.instances.length}`,
   );
   const emptied = emptyBenchScene(demo);
-  check('C2. Sau đặt lại: instances = [] (bàn trống)', emptied.instances.length === 0);
+  check(
+    'C2. Sau đặt lại: bàn trống (0 món trên bàn) nhưng bộ xương đứng sàn phòng VẪN Ở LẠI góc phải (Tran yêu cầu 05/12/2026 — mở app là thấy xương ngay)',
+    emptied.instances.length === 1 &&
+      emptied.instances[0].assetId === 'OL3D-EQP-SKL-0001' &&
+      emptied.instances[0].parentZone === 'room-floor' &&
+      emptied.instances.filter((i) => i.parentZone !== 'room-floor').length === 0,
+    `instances=${emptied.instances.length} (${emptied.instances.map((i) => i.assetId).join(', ')})`,
+  );
+  check(
+    'C2b. Xương ở lại đúng vị trí góc phải phòng (6,6; −0,82; −3,3)',
+    emptied.instances.length === 1 &&
+      Math.abs(emptied.instances[0].transform.positionM[0] - 6.6) < 0.01 &&
+      Math.abs(emptied.instances[0].transform.positionM[1] - -0.82) < 0.01 &&
+      Math.abs(emptied.instances[0].transform.positionM[2] - -3.3) < 0.01,
+    `pos=${emptied.instances[0]?.transform.positionM.join(', ')}`,
+  );
   check(
     'C3. sceneRevision tăng 1 để viewport đồng bộ lại',
     emptied.sceneRevision === demo.sceneRevision + 1,

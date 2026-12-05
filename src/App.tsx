@@ -923,6 +923,19 @@ export default function App() {
         ),
     [moduleRegistryRevision, deletedCatalogAssetIdsSet, trashedItems],
   );
+  // Số đếm danh mục HIỆN CÓ (live, sau khi trừ món đã xóa vĩnh viễn):
+  // 111 mục = 98 thiết bị + 13 mẫu vật. Catalog thô MOCK_EQUIPMENT_ASSETS
+  // là 124 mục = 111 thiết bị + 13 mẫu vật — cùng con số 111 nhưng đếm
+  // 2 thứ khác nhau nên tooltip mạng nơ-ron từng gây nhầm (xem
+  // mang-thiet-bi-no-ron.tsx); truyền số live vào modal để nhất quán.
+  const liveEquipmentCount = useMemo(
+    () => allAssets.filter((a) => a.kind === 'equipment').length,
+    [allAssets],
+  );
+  const liveSpecimenCount = useMemo(
+    () => allAssets.filter((a) => a.kind === 'specimen').length,
+    [allAssets],
+  );
   const assetsMap = useMemo(() => {
     const map = new Map<string, AssetDefinition>();
     equipmentRepository
@@ -8214,11 +8227,13 @@ export default function App() {
     ],
   );
 
-  // Reset Scene: bàn TRỐNG HOÀN TOÀN (quyết định của người dùng:
+  // Reset Scene: bàn TRỐNG (quyết định của người dùng:
   // "khi đặt lại bàn thí nghiệm mọi thứ phải trống" — không khôi phục
-  // 8 món demo của INITIAL_DEMO_SCENE). Cảnh lần đầu mở app vẫn giữ
-  // demo scene như cũ — chỉ đổi hành vi nút Đặt lại. Các vật mặc định
-  // của phòng (ổ điện âm sàn) dựng riêng trong LabViewport3D,
+  // 8 món demo của INITIAL_DEMO_SCENE). NGOẠI LỆ (Tran yêu cầu
+  // 05/12/2026): bộ xương đứng sàn phòng ở lại để mở app là thấy ngay
+  // (emptyBenchScene giữ instance room-floor). Cảnh lần đầu mở app vẫn
+  // giữ demo scene như cũ — chỉ đổi hành vi nút Đặt lại. Các vật mặc
+  // định của phòng (ổ điện âm sàn) dựng riêng trong LabViewport3D,
   // không phải instance nên vẫn giữ nguyên.
   const handleResetScene = useCallback(() => {
     const fresh = emptyBenchScene(sceneRepository.cloneInitialScene());
@@ -8290,6 +8305,118 @@ export default function App() {
     },
     [selectedInstance?.assetId, allAssets],
   );
+
+  // Xuất file báo cáo (PPT / HTML) — handler dùng chung cho cả thanh
+  // thông tin mở rộng và dải thanh công cụ luôn hiện phía trên khung 3D.
+  // SỬA (lỗi Preview vòng cuối 05/12/2026): 2 nút này trước đây chỉ nằm
+  // trong form thanh thông tin (isLabInfoBarsVisible, mặc định ẩn) nên
+  // mở phòng lab lên không thấy nút nào; nay thêm 2 nút gọn vào dải
+  // thanh luôn hiện để xuất được ngay cả khi chưa lưu dự án.
+  const buildProjectToExport = useCallback((): PersonalLabProject => {
+    const cleanedTitle =
+      draftProjectName.trim() ||
+      activePersonalProject?.title ||
+      activeExperiment?.title ||
+      'Dự án Thí nghiệm Khoa học 3D';
+    const exactSavedAt =
+      lastSavedProjectTime || formatExactSaveDateTime(new Date());
+    const snapshotJson = JSON.stringify(scene.instances);
+    return activePersonalProject
+      ? {
+          ...activePersonalProject,
+          title: cleanedTitle,
+          createdAt: exactSavedAt,
+          savedInstancesJson: snapshotJson,
+        }
+      : {
+          projectId: `my-prj-${Date.now()}`,
+          title: cleanedTitle,
+          imageUrl: '',
+          experimentId: scene.experimentId,
+          createdAt: exactSavedAt,
+          savedInstancesJson: snapshotJson,
+        };
+  }, [
+    draftProjectName,
+    activePersonalProject,
+    activeExperiment,
+    lastSavedProjectTime,
+    scene,
+  ]);
+
+  const handleExportProjectToPptx = useCallback(async () => {
+    const projectToExport = buildProjectToExport();
+    try {
+      const fileName = await exportProjectToPptx({
+        project: projectToExport,
+        instances: scene.instances,
+        assetsMap,
+        experiment: activeExperiment,
+        measuredMassG,
+        initialVolumeCm3,
+        finalVolumeCm3,
+        objectVolumeCm3,
+        densityGCm3,
+      });
+      labSoundEngine.play('success', { intensity: 0.8 });
+      notify(
+        `Đã xuất bản dự án "${projectToExport.title}" thành file PowerPoint (${fileName})!`,
+        'success',
+      );
+    } catch {
+      notify(
+        'Không thể xuất bản file PowerPoint (.pptx). Vui lòng thử lại.',
+        'error',
+      );
+    }
+  }, [
+    buildProjectToExport,
+    scene.instances,
+    assetsMap,
+    activeExperiment,
+    measuredMassG,
+    initialVolumeCm3,
+    finalVolumeCm3,
+    objectVolumeCm3,
+    densityGCm3,
+  ]);
+
+  const handleExportProjectToHtml = useCallback(async () => {
+    const projectToExport = buildProjectToExport();
+    try {
+      const fileName = await exportProjectToHtml({
+        project: projectToExport,
+        instances: scene.instances,
+        assetsMap,
+        experiment: activeExperiment,
+        measuredMassG,
+        initialVolumeCm3,
+        finalVolumeCm3,
+        objectVolumeCm3,
+        densityGCm3,
+      });
+      labSoundEngine.play('success', { intensity: 0.8 });
+      notify(
+        `Đã xuất bản dự án "${projectToExport.title}" thành file HTML (${fileName})!`,
+        'success',
+      );
+    } catch {
+      notify(
+        'Không thể xuất bản file HTML. Vui lòng thử lại.',
+        'error',
+      );
+    }
+  }, [
+    buildProjectToExport,
+    scene.instances,
+    assetsMap,
+    activeExperiment,
+    measuredMassG,
+    initialVolumeCm3,
+    finalVolumeCm3,
+    objectVolumeCm3,
+    densityGCm3,
+  ]);
 
   // Teacher Section Navigation Handler
   const handleSelectNavSection = (section: NavSectionId) => {
@@ -8573,11 +8700,10 @@ export default function App() {
               }}
               onEnterFree3DWorkbench={() => {
                 // Mở Phòng thí nghiệm với bàn trống để tự do kéo thả dụng cụ 3D
-                setScene((prev) => ({
-                  ...prev,
-                  sceneRevision: prev.sceneRevision + 1,
-                  instances: [],
-                }));
+                // (emptyBenchScene: chỉ dọn đồ trên bàn, bộ xương đứng sàn
+                // phòng vẫn ở lại góc phải để mở app là thấy ngay — Tran
+                // yêu cầu 05/12/2026, lỗi Preview vòng cuối).
+                setScene((prev) => emptyBenchScene(prev));
                 setSelectedInstanceId(null);
                 setMeasuredMassG(null);
                 setFinalVolumeCm3(null);
@@ -8761,16 +8887,47 @@ export default function App() {
                         Các thanh thông tin đang thu gọn để mở rộng tối đa phòng thí nghiệm 3D
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsLabInfoBarsVisible(true)}
-                      className="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-[11px] md:text-[11.5px] cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <span className="md:hidden">Tiện ích</span>
-                      <span className="hidden md:inline">
-                        Hiện Thanh Thông Tin &amp; Tiện Ích
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {/* NÚT XUẤT PPT / HTML LUÔN HIỆN TRÊN THANH PHÒNG LAB
+                          (sửa lỗi Preview vòng cuối 05/12/2026: 2 nút này
+                          trước đây chỉ nằm trong thanh thông tin mở rộng,
+                          mặc định ẩn nên không thấy; nay đặt gọn ở đây để
+                          xuất được ngay cả khi chưa lưu dự án). */}
+                      <button
+                        type="button"
+                        onClick={handleExportProjectToPptx}
+                        className="px-2 py-1 rounded-md bg-[#13284A] hover:bg-[#1E6BFF] border border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white font-bold text-[11px] md:text-[11.5px] cursor-pointer transition-colors whitespace-nowrap"
+                        title="Đóng gói cấu hình dự án hiện tại và tải xuống thành file PowerPoint (.pptx) độc lập"
+                      >
+                        <span role="img" aria-hidden="true">
+                          📊
+                        </span>
+                        <span className="md:hidden"> PPT</span>
+                        <span className="hidden md:inline"> Xuất PPT</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportProjectToHtml}
+                        className="px-2 py-1 rounded-md bg-[#13284A] hover:bg-[#1E6BFF] border border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white font-bold text-[11px] md:text-[11.5px] cursor-pointer transition-colors whitespace-nowrap"
+                        title="Đóng gói cấu hình dự án hiện tại và tải xuống thành file HTML độc lập (kèm số đo đã cân/đo trong buổi làm)"
+                      >
+                        <span role="img" aria-hidden="true">
+                          🌐
+                        </span>
+                        <span className="md:hidden"> HTML</span>
+                        <span className="hidden md:inline"> Xuất HTML</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsLabInfoBarsVisible(true)}
+                        className="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-[11px] md:text-[11.5px] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <span className="md:hidden">Tiện ích</span>
+                        <span className="hidden md:inline">
+                          Hiện Thanh Thông Tin &amp; Tiện Ích
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 )}
                 {!isViewportFullscreen && isLabInfoBarsVisible && (
@@ -8901,11 +9058,9 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            setScene((prev) => ({
-                              ...prev,
-                              sceneRevision: prev.sceneRevision + 1,
-                              instances: [],
-                            }));
+                            // Dọn bàn (emptyBenchScene: bộ xương đứng sàn
+                            // phòng vẫn ở lại, chỉ dọn đồ trên bàn).
+                            setScene((prev) => emptyBenchScene(prev));
                             setSelectedInstanceId(null);
                             setMeasuredMassG(null);
                             setFinalVolumeCm3(null);
@@ -9001,58 +9156,7 @@ export default function App() {
                       {/* NÚT [📊 Xuất bản file PPT] NGAY TRÊN BÀN THÍ NGHIỆM 3D */}
                       <button
                         type="button"
-                        onClick={async () => {
-                          const cleanedTitle =
-                            draftProjectName.trim() ||
-                            activePersonalProject?.title ||
-                            activeExperiment?.title ||
-                            'Dự án Thí nghiệm Khoa học 3D';
-                          const exactSavedAt =
-                            lastSavedProjectTime ||
-                            formatExactSaveDateTime(new Date());
-                          const snapshotJson = JSON.stringify(scene.instances);
-
-                          const projectToExport: PersonalLabProject =
-                            activePersonalProject
-                              ? {
-                                  ...activePersonalProject,
-                                  title: cleanedTitle,
-                                  createdAt: exactSavedAt,
-                                  savedInstancesJson: snapshotJson,
-                                }
-                              : {
-                                  projectId: `my-prj-${Date.now()}`,
-                                  title: cleanedTitle,
-                                  imageUrl: '',
-                                  experimentId: scene.experimentId,
-                                  createdAt: exactSavedAt,
-                                  savedInstancesJson: snapshotJson,
-                                };
-
-                          try {
-                            const fileName = await exportProjectToPptx({
-                              project: projectToExport,
-                              instances: scene.instances,
-                              assetsMap,
-                              experiment: activeExperiment,
-                              measuredMassG,
-                              initialVolumeCm3,
-                              finalVolumeCm3,
-                              objectVolumeCm3,
-                              densityGCm3,
-                            });
-                            labSoundEngine.play('success', { intensity: 0.8 });
-                            notify(
-                              `Đã xuất bản dự án "${cleanedTitle}" thành file PowerPoint (${fileName})!`,
-                              'success',
-                            );
-                          } catch {
-                            notify(
-                              'Không thể xuất bản file PowerPoint (.pptx). Vui lòng thử lại.',
-                              'error',
-                            );
-                          }
-                        }}
+                        onClick={handleExportProjectToPptx}
                         className={`px-3 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-2xs ${
                           isDarkMode
                             ? 'bg-[#13284A] hover:bg-[#1E6BFF] border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white'
@@ -9069,58 +9173,7 @@ export default function App() {
                       {/* NÚT [🌐 Xuất bản file HTML] NGAY TRÊN BÀN THÍ NGHIỆM 3D — kèm số đo live */}
                       <button
                         type="button"
-                        onClick={async () => {
-                          const cleanedTitle =
-                            draftProjectName.trim() ||
-                            activePersonalProject?.title ||
-                            activeExperiment?.title ||
-                            'Dự án Thí nghiệm Khoa học 3D';
-                          const exactSavedAt =
-                            lastSavedProjectTime ||
-                            formatExactSaveDateTime(new Date());
-                          const snapshotJson = JSON.stringify(scene.instances);
-
-                          const projectToExport: PersonalLabProject =
-                            activePersonalProject
-                              ? {
-                                  ...activePersonalProject,
-                                  title: cleanedTitle,
-                                  createdAt: exactSavedAt,
-                                  savedInstancesJson: snapshotJson,
-                                }
-                              : {
-                                  projectId: `my-prj-${Date.now()}`,
-                                  title: cleanedTitle,
-                                  imageUrl: '',
-                                  experimentId: scene.experimentId,
-                                  createdAt: exactSavedAt,
-                                  savedInstancesJson: snapshotJson,
-                                };
-
-                          try {
-                            const fileName = await exportProjectToHtml({
-                              project: projectToExport,
-                              instances: scene.instances,
-                              assetsMap,
-                              experiment: activeExperiment,
-                              measuredMassG,
-                              initialVolumeCm3,
-                              finalVolumeCm3,
-                              objectVolumeCm3,
-                              densityGCm3,
-                            });
-                            labSoundEngine.play('success', { intensity: 0.8 });
-                            notify(
-                              `Đã xuất bản dự án "${cleanedTitle}" thành file HTML (${fileName})!`,
-                              'success',
-                            );
-                          } catch {
-                            notify(
-                              'Không thể xuất bản file HTML. Vui lòng thử lại.',
-                              'error',
-                            );
-                          }
-                        }}
+                        onClick={handleExportProjectToHtml}
                         className={`px-3 py-1.5 rounded-[8px] border text-[12.5px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-2xs ${
                           isDarkMode
                             ? 'bg-[#13284A] hover:bg-[#1E6BFF] border-[#38BDF8]/70 text-[#7DD3FC] hover:text-white'
@@ -10141,6 +10194,8 @@ export default function App() {
       <NeuralDeviceNetworkModal
         isOpen={showNeuralNetworkModal}
         initialDeviceId={neuralModalTargetDeviceId}
+        catalogEquipmentCount={liveEquipmentCount}
+        catalogSpecimenCount={liveSpecimenCount}
         onClose={() => {
           setShowNeuralNetworkModal(false);
           setNeuralModalTargetDeviceId(null);

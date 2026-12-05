@@ -133,18 +133,28 @@ export function isListableCatalogAsset(asset: {
 }
 
 /**
- * Trả về bản sao của scene với bàn TRỐNG HOÀN TOÀN (dùng cho nút
+ * Trả về bản sao của scene với bàn TRỐNG (dùng cho nút
  * "Đặt lại bàn thí nghiệm" — quyết định của người dùng: đặt lại thì
- * mọi thứ phải trống, không khôi phục 8 món demo của INITIAL_DEMO_SCENE).
+ * bàn phải trống, không khôi phục 8 món demo của INITIAL_DEMO_SCENE).
  * Giữ nguyên mọi thuộc tính khác của scene (môi trường, tên, camera...),
  * chỉ tăng sceneRevision để viewport đồng bộ lại.
+ *
+ * NGOẠI LỆ (Tran yêu cầu 05/12/2026 — xương phải thấy ngay khi mở app):
+ * các instance đứng TRÊN SÀN PHÒNG (parentZone 'room-floor', hiện chỉ có
+ * bộ xương người ở góc phải phòng) KHÔNG phải đồ trên bàn nên được GIỮ
+ * LẠI — bàn trống nhưng bộ xương vẫn đứng đó. Chỉ dọn các instance trên
+ * bàn (parentZone khác 'room-floor'). Trước đây hàm này xóa cả xương nên
+ * mở app bằng nút "Thêm dự án (Bàn thí nghiệm trống)" thì phòng không
+ * còn xương (lỗi Preview vòng cuối 05/12/2026).
  */
-export function emptyBenchScene<T extends { instances: unknown[]; sceneRevision: number }>(
+export function emptyBenchScene<T extends { instances: Array<{ parentZone?: string }>; sceneRevision: number }>(
   scene: T,
 ): T {
   return {
     ...scene,
     sceneRevision: scene.sceneRevision + 1,
-    instances: [],
+    instances: scene.instances.filter(
+      (inst) => inst.parentZone === 'room-floor',
+    ),
   };
 }

@@ -16,8 +16,11 @@
  *
  * Làm lại kẹp 2026-12-05 (Tran đổi ý, nhờ Muse tự làm lại theo ảnh mẫu
  * kep-dai-nguyen-cay-1.jpg): dài ~15 cm (Inox 304 #D1D5DB), 2 nhánh thép
- * dẹt đối xứng hàn chập + bo tròn đuôi, mở chữ V hở ~1,2 cm ở đầu mũi lúc
- * nghỉ, vân khía ngang chống trượt, răng cưa ở đầu mũi, chống xuyên bàn
+ * dẹt đối xứng hàn chập + bo tròn đuôi, mở chữ V hở ~1,7 cm ở đầu mũi lúc
+ * nghỉ (sửa lỗi Preview vòng cuối 05/12/2026: kẹp cũ hở chỉ 1,2 cm, nhánh
+ * rộng 11 mm nên nhìn như 1 thanh kim loại mỏng — kẹp mới nhánh hẹp
+ * 7 mm + dày 4 mm + góc mở 0,06 rad để nhìn rõ 2 nhánh riêng, vân khía
+ * là gờ nổi thật 5 gờ/nhánh, răng cưa to 2 mm so le), chống xuyên bàn
  * (Box3 min.y = 0,002), khép/mở mượt pivot đuôi, gắp được Na/Zn/giấy pH/
  * dây sắt + thả đúng cặp kích hoạt phản ứng (Smart Pickup & Release).
  */
@@ -205,7 +208,7 @@ function testTongsModel(): void {
       approx(branchB.position.x, -0.072, 0.001),
   );
   check(
-    'A8. Lúc nghỉ 2 nhánh mở chữ V ∓0,0401 rad (hở ~1,2 cm ở đầu mũi)',
+    'A8. Lúc nghỉ 2 nhánh mở chữ V ∓0,06 rad (hở ~1,7 cm ở đầu mũi)',
     branchA !== undefined &&
       branchB !== undefined &&
       approx(branchA.rotation.y, -TONGS_REST_HALF_ANGLE_RAD, 0.001) &&
@@ -414,21 +417,43 @@ function testTongsRebuildDetails(): void {
       (gripA.material as THREE.MeshStandardMaterial).bumpMap !== null &&
       (gripB.material as THREE.MeshStandardMaterial).bumpMap !== null,
   );
-  // F3: răng cưa nhỏ ở mặt trong 2 đầu mũi (3 mấu mỗi nhánh = 6 mấu).
-  let teeth = 0;
+  // F2b: 5 gờ nổi ngang thật trên mỗi nhánh (vân khía nhìn rõ ở mức
+  // zoom bình thường, không chỉ bumpMap mờ). Gờ: 2 × 1,2 × 7,5 mm.
+  let ribs = 0;
   model.traverse((o) => {
     if (
       o instanceof THREE.Mesh &&
       o.geometry instanceof THREE.BoxGeometry &&
       approx(o.geometry.parameters.width, 0.002, 0.0001) &&
       approx(o.geometry.parameters.height, 0.0012, 0.0001) &&
-      approx(o.geometry.parameters.depth, 0.0012, 0.0001)
+      approx(o.geometry.parameters.depth, 0.0075, 0.0001)
+    ) {
+      ribs += 1;
+    }
+  });
+  check(
+    'F2b. Vân khía là gờ nổi thật: 10 gờ (5/nhánh)',
+    ribs === 10,
+    `ribs=${ribs}`,
+  );
+  // F3: răng cưa ở mặt trong 2 đầu mũi (3 mấu mỗi nhánh = 6 mấu, to
+  // 2 mm, so le vị trí x giữa 2 nhánh để khép vào thì cài nhau).
+  let teeth = 0;
+  model.traverse((o) => {
+    if (
+      o instanceof THREE.Mesh &&
+      o.geometry instanceof THREE.BoxGeometry &&
+      approx(o.geometry.parameters.width, 0.002, 0.0001) &&
+      approx(o.geometry.parameters.height, 0.002, 0.0001) &&
+      approx(o.geometry.parameters.depth, 0.002, 0.0001)
     ) {
       teeth += 1;
     }
   });
-  check('F3. Răng cưa nhỏ ở mặt trong 2 đầu mũi: 6 mấu (3/nhánh)', teeth === 6, `teeth=${teeth}`);
-  // F4: khoảng hở đầu mũi lúc nghỉ ≈ 1,2 cm.
+  check('F3. Răng cưa ở mặt trong 2 đầu mũi: 6 mấu to 2 mm (3/nhánh)', teeth === 6, `teeth=${teeth}`);
+  // F4: khoảng hở đầu mũi lúc nghỉ ≈ 1,7 cm — và khe hở TRỐNG giữa 2
+  // mép trong đầu mũi (trừ độ rộng đầu mũi 5 mm) còn > 8 mm nên 2 nhánh
+  // nhìn tách rõ thành chữ V ở mức zoom bình thường.
   model.updateMatrixWorld(true);
   const branchA = model.getObjectByName('tongs_branch_a');
   const branchB = model.getObjectByName('tongs_branch_b');
@@ -439,12 +464,12 @@ function testTongsRebuildDetails(): void {
     branchB.localToWorld(tipB);
     const gap = Math.abs(tipA.z - tipB.z);
     check(
-      'F4. Khoảng hở đầu mũi lúc nghỉ ≈ 1,2 cm',
-      approx(gap, 0.0115, 0.001),
-      `gap=${gap.toFixed(4)}`,
+      'F4. Khoảng hở đầu mũi lúc nghỉ ≈ 1,7 cm, khe trống giữa 2 đầu mũi > 8 mm',
+      approx(gap, 0.0173, 0.001) && gap - 0.005 > 0.008,
+      `gap=${gap.toFixed(4)} khe trống=${(gap - 0.005).toFixed(4)}`,
     );
   } else {
-    check('F4. Khoảng hở đầu mũi lúc nghỉ ≈ 1,2 cm', false, 'thiếu nhánh');
+    check('F4. Khoảng hở đầu mũi lúc nghỉ ≈ 1,7 cm', false, 'thiếu nhánh');
   }
   // F5: chống xuyên bàn — hộp nhìn thấy được có đáy y ≈ 0,002.
   const box = new THREE.Box3();
@@ -830,9 +855,9 @@ function testTongsWiring(): void {
     `w=${tongs?.geometry.dimensions?.widthOrDiameter?.value} summary=${(tongs?.summary ?? '').slice(0, 60)}`,
   );
   check(
-    'H10. Catalog kẹp đo đúng model mới (1356 tam giác, 6 vật liệu)',
+    'H10. Catalog kẹp đo đúng model mới (1464 tam giác, 6 vật liệu)',
     tongs !== undefined &&
-      tongs.geometry.triangleCount === 1356 &&
+      tongs.geometry.triangleCount === 1464 &&
       tongs.geometry.materialCount === 6,
     `tri=${tongs?.geometry.triangleCount} mat=${tongs?.geometry.materialCount}`,
 

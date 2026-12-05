@@ -14,10 +14,13 @@ import {
 import { MOCK_EQUIPMENT_ASSETS } from '../../du-lieu/danh-muc-dung-cu';
 import { latexToUnicode } from '../../tien-ich/latex-sang-unicode';
 
-/** Tổng số mục trong catalog (dùng cho chân modal — LUÔN hiện tổng số
- *  toàn mạng, không đổi theo lựa chọn bài. Preview 1521d7b4 bắt lỗi:
- *  chân modal từng ghi "130 thiết bị" và số khớp nối đổi thành 12 khi
- *  chọn bài Na+H₂O). Catalog 130 mục = 117 thiết bị + 13 mẫu vật. */
+/** Số mục catalog THÔ (dùng làm giá trị dự phòng khi App không truyền số
+ *  đếm live — LUÔN hiện tổng số toàn mạng, không đổi theo lựa chọn bài.
+ *  Preview 1521d7b4 bắt lỗi: chân modal từng ghi "130 thiết bị" và số
+ *  khớp nối đổi thành 12 khi chọn bài Na+H₂O). Catalog thô 124 mục =
+ *  111 thiết bị + 13 mẫu vật; sau khi trừ 13 món Tran xóa vĩnh viễn,
+ *  danh mục hiện có là 111 mục = 98 thiết bị + 13 mẫu vật — App truyền
+ *  số live này qua props catalogEquipmentCount / catalogSpecimenCount. */
 const TOTAL_EQUIPMENT_COUNT = MOCK_EQUIPMENT_ASSETS.filter(
   (a) => a.kind === 'equipment',
 ).length;
@@ -32,6 +35,10 @@ export interface NeuralDeviceNetworkModalProps {
   onSelectDevice?: (deviceId: string) => void;
   onTriggerMacroCluster?: (cluster: ExperimentMacroCluster) => void;
   activeSceneDeviceIds?: string[];
+  /** Số đếm LIVE từ App (sau khi trừ món đã xóa vĩnh viễn). Không truyền
+   *  thì dùng số thô từ MOCK_EQUIPMENT_ASSETS. */
+  catalogEquipmentCount?: number;
+  catalogSpecimenCount?: number;
 }
 
 interface NodeSimulationState {
@@ -182,9 +189,20 @@ export const NeuralDeviceNetworkModal: React.FC<NeuralDeviceNetworkModalProps> =
   initialDeviceId,
   onClose,
   onSelectDevice,
-  activeSceneDeviceIds = []
+  activeSceneDeviceIds = [],
+  catalogEquipmentCount,
+  catalogSpecimenCount,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Số đếm danh mục HIỆN CÓ (live từ App; dự phòng = số thô trong catalog).
+  // SỬA (lỗi Preview vòng cuối 05/12/2026): tooltip từng ghi số thô 124
+  // (111 thiết bị + 13 mẫu vật) trong khi trang chủ/danh mục hiện 111 —
+  // cùng con số 111 nhưng đếm 2 thứ khác nhau nên gây nhầm. Nay tooltip
+  // ghi rõ: tổng mạng 124 nút (kể cả 13 nút ma của món đã xóa — chưa xóa
+  // khỏi mạng, chờ Tran quyết) + danh mục hiện có 111 mục.
+  const liveEquipmentCount = catalogEquipmentCount ?? TOTAL_EQUIPMENT_COUNT;
+  const liveSpecimenCount = catalogSpecimenCount ?? TOTAL_SPECIMEN_COUNT;
 
   // States
   const [userMode, setUserMode] = useState<'student' | 'expert'>('student');
@@ -1274,7 +1292,7 @@ export const NeuralDeviceNetworkModal: React.FC<NeuralDeviceNetworkModalProps> =
               <div className="h-4 w-px bg-slate-800/80 mx-0.5" />
               <button
                 className="w-8 h-8 rounded-xl bg-slate-900/50 hover:bg-slate-800 text-slate-400 border border-slate-800/80 flex items-center justify-center text-xs transition-all cursor-help"
-                title={`Hướng dẫn: Cuộn chuột để Thu/Phóng · Giữ chuột trái để Kéo di chuyển · Nhấp đúp để Căn giữa (Tổng mạng: ${NEURAL_DEVICE_NODES.length} mục = ${TOTAL_EQUIPMENT_COUNT} thiết bị + ${TOTAL_SPECIMEN_COUNT} mẫu vật, ${NEURAL_SYNAPSE_EDGES.length} khớp nối)`}
+                title={`Hướng dẫn: Cuộn chuột để Thu/Phóng · Giữ chuột trái để Kéo di chuyển · Nhấp đúp để Căn giữa (Tổng mạng: ${NEURAL_DEVICE_NODES.length} nút · Danh mục hiện có: ${liveEquipmentCount + liveSpecimenCount} mục = ${liveEquipmentCount} thiết bị + ${liveSpecimenCount} mẫu vật, ${NEURAL_SYNAPSE_EDGES.length} khớp nối)`}
               >
                 ℹ️
               </button>
