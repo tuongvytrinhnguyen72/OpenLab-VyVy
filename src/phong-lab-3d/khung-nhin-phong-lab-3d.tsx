@@ -261,7 +261,19 @@ import {
   type SkeletonWorldEntry,
 } from './xuong-nguoi-3d';
 import { SkeletonControls } from '../giao-dien/khung-nhin/dieu-khien-xuong-nguoi';
-import { getDefaultCameraView } from './goc-nhin-mac-dinh';
+import {
+  getDefaultCameraView,
+  ORBIT_ROTATE_SPEED,
+  resolveCameraPreset,
+} from './goc-nhin-mac-dinh';
+import { REACTION_VESSEL_ARCHETYPES } from './binh-phan-ung';
+import {
+  computeFlyToInstanceGoal,
+  isCameraFlySuppressed,
+  shouldFlyToSelectedInstance,
+  shouldSetCameraFlySuppress,
+  type CameraFlySuppress,
+} from './bay-camera-toi-dung-cu';
 import {
   PH_PAPER_STRIP_COUNT,
   computePhStripDipPose,
@@ -553,6 +565,11 @@ import {
   computeSkeletonGrabOffset,
 } from '../nghiep-vu/keo-xuong-nguoi';
 import {
+  classifySkeletonPointerEnd,
+  isSkeletonRollDragGesture,
+  SKELETON_DOUBLE_TAP_MS,
+} from '../nghiep-vu/cham-keo-xuong';
+import {
   BENCH_SURFACE_Y,
   DEFAULT_LAB_ROOM_CONFIG,
   DEFAULT_COORDINATE_DISPLAY_SETTINGS,
@@ -694,22 +711,10 @@ const _pourMid = new THREE.Vector3();
 const _pourTo = new THREE.Vector3();
 const BENCH_LIMIT_Z = 0.46;
 
-// Các archetype bình chứa dùng cho phản ứng hóa học (cùng danh sách với thẻ kết
-// quả phản ứng ReactionResultCard): cốc, bình tam giác, ống đong, bình đun,
-// chén sứ, bình tràn, bình cầu, mặt kính đồng hồ. Dùng để xác định bình chứa
-// đang chọn cho chế độ "Xem gần phản ứng".
-const REACTION_VESSEL_ARCHETYPES: ReadonlySet<string> = new Set([
-  'beaker-250',
-  'beaker-bomex-100',
-  'graduated-cylinder',
-  'erlenmeyer-flask',
-  'thermal-heating-vessel',
-  'porcelain-dish',
-  'evaporating-porcelain-dish',
-  'overflow-can',
-  'distillation-flask',
-  'watch-glass-dish',
-]);
+// Các archetype bình chứa dùng cho phản ứng hóa học — xem binh-phan-ung.ts
+// (tách ra file thuần để test được: nút "Xem gần phản ứng" chỉ cần đang
+// chọn một bình chứa trong danh sách này là hoạt động, không cần phản ứng
+// đang diễn ra).
 
 // Tủ kính 2 tầng đối diện bàn thí nghiệm chuẩn openlan3dmixxx (rộng 1.65 m × sâu 0.30 m × cao 0.44 m)
 const CABINET_POS_X = 0.0;
@@ -5602,8 +5607,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   //    chọn + giữ sheet mở ở bước kiểm tra lại tia tại điểm thả (tránh
   //    việc chạm lệch vài cm trên cảm ứng bị tính là chạm khoảng trống
   //    rồi bỏ chọn + thu gọn sheet).
+  //  SỬA VÒNG 6 (phân biệt bấm nhẹ với kéo — xem cham-keo-xuong.ts):
+  //  regionId ghi kèm để pointerup mới chọn xương + mở thẻ (chọn hoãn
+  //  từ pointerdown); kéo lăn thì pointerup bỏ qua, không chọn nhầm.
   const skeletonTapRef = useRef<{
     instanceId: string;
+    regionId: string | null;
     pointerId: number;
     startClientX: number;
     startClientY: number;
@@ -5619,7 +5628,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   // gọi onSelectInstance); effect đọc + dọn cờ rồi bỏ qua cú bay.
   // Chọn qua chip/tìm kiếm/bấm trực tiếp KHÔNG đặt cờ nên vẫn bay
   // camera như cũ.
-  const suppressCameraFlyRef = useRef(false);
+  // SỬA VÒNG 6 (lỗi Preview vòng 5 — cờ chặn bay bị KẸT, chọn bằng
+  // chip/tìm kiếm cũng không bay): cờ cũ là boolean — bấm nhãn vào
+  // món ĐANG được chọn thì activeInstance không đổi nên effect không
+  // chạy, cờ còn true; lần chọn sau tiêu thụ cờ cũ và chặn luôn cú
+  // bay của nó. Giờ cờ gắn theo instanceId (xem bay-camera-toi-dung-cu.ts)
+  // + onClick nhãn chỉ đặt cờ khi lựa chọn thực sự đổi; effect chỉ
+  // chặn khi cờ đúng món đang chọn, và luôn dọn cờ sau khi đọc.
+  const suppressCameraFlyRef = useRef<CameraFlySuppress>(null);
+  // SỬA VÒNG 6 — bay tới dụng cụ thường khi chọn qua chip/tìm kiếm/
+  // bấm trực tiếp: id lựa chọn đã xử lý lần cuối (để không bay lại
+  // khi chỉ commit vị trí sau khi kéo) + danh sách instance ở lần
+  // effect trước (để không bay khi vừa đặt món mới lên bàn).
+  const lastCameraFlyInstanceIdRef = useRef<string | null>(null);
+  const prevSelectionInstancesRef = useRef<SceneInstance[] | null>(null);
   const microscopeEyepieceStateRef = useRef<{
     instanceId: string;
     phase: 'zooming-in' | 'observing' | 'zooming-out';
@@ -11858,6 +11880,11 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     orbit.enableZoom = false;
     orbit.enableDamping = !isSoftwareGl;
     orbit.dampingFactor = 0.08;
+    // SỬA VÒNG 6 (lỗi phụ Preview vòng 5 — kéo xoay camera rất nhạy/khó
+    // lường): tốc độ xoay mặc định 1,0 của OrbitControls khiến một lần
+    // kéo lật camera xuống dưới lọ natri; giảm còn ORBIT_ROTATE_SPEED
+    // (0,55, xem goc-nhin-mac-dinh.ts) để kéo xoay vừa phải, dễ đoán.
+    orbit.rotateSpeed = ORBIT_ROTATE_SPEED;
     orbit.minDistance = 0.08;
     orbit.maxDistance = 8.5;
     orbit.minPolarAngle = 0.05;
@@ -20788,8 +20815,27 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (isQuickTongsNaPick && prevSelInst) {
             detectedSubAction = 'tongs-quick-pick-na';
           } else if (selectedInstanceIdRef.current !== hitInstId) {
-            selectedInstanceIdRef.current = hitInstId;
-            onSelectInstanceRef.current(hitInstId);
+            // SỬA VÒNG 6 (phân biệt bấm nhẹ với kéo xương — xem
+            // cham-keo-xuong.ts): bấm vào xương (không Shift, không ở
+            // chế độ Xoay) thì CHƯA chọn ngay — lần chọn ngay ở
+            // pointerdown là lý do kéo lăn 3 vòng vẫn không chạy (chọn
+            // đổi state → vào chế độ xem 360° → mở sheet, mọi hiệu ứng
+            // phụ chạy ngay lúc tay chuẩn bị kéo). Việc chọn + mở thẻ
+            // dời sang pointerup, chỉ khi xác nhận là chạm nhẹ
+            // (< 6 px). Shift + kéo / chế độ Xoay đi đường xoay nên
+            // vẫn chọn ngay như cũ.
+            const deferSkeletonSelect =
+              hitAsset?.geometry.proceduralArchetype === 'skeleton' &&
+              isSkeletonRollDragGesture({
+                archetype: 'skeleton',
+                shiftKey: e.shiftKey,
+                pointerType: e.pointerType,
+                toolMode: toolModeRef.current,
+              });
+            if (!deferSkeletonSelect) {
+              selectedInstanceIdRef.current = hitInstId;
+              onSelectInstanceRef.current(hitInstId);
+            }
           }
 
           // Bộ xương người: bấm vào xương → vào chế độ Quan sát & Tra cứu
@@ -20817,27 +20863,53 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             if (!regionId && skelRt && hits[0]) {
               regionId = findNearestSkeletonRegionId(skelRt, hits[0].point);
             }
-            enterSkeletonObserve(hitInstId, regionId, { focusCamera: false });
-            setDeviceSheetMode('compact');
-            skeletonTapRef.current = {
-              instanceId: hitInstId,
-              pointerId: e.pointerId,
-              startClientX: e.clientX,
-              startClientY: e.clientY,
-            };
-            if (regionId) {
-              const now = performance.now();
-              const last = skeletonLastClickRef.current;
-              if (
-                last &&
-                last.regionId === regionId &&
-                now - last.time < 400
-              ) {
-                skeletonLastClickRef.current = null;
-                detachSkeletonRegionAt(hitInstId, regionId);
-                return;
+            // SỬA VÒNG 6 (phân biệt bấm nhẹ với kéo — xem
+            // cham-keo-xuong.ts): cú bấm lăn (không Shift, không chế
+            // độ Xoay) thì CHỈ ghi cú chạm đang chờ (kèm vùng xương)
+            // để pointerup quyết định: chạm nhẹ thì chọn + vào chế độ
+            // xem + mở sheet + kiểm tra nhấp đúp tháo rời; đã kéo thì
+            // bỏ qua, xương dừng đúng chỗ tay thả. Đường kéo lăn
+            // (khối dưới, activeSkeletonDragRef) chạy độc lập.
+            // Shift + kéo / chế độ Xoay: giữ hành vi cũ (vào chế độ
+            // xem + mở sheet + nhấp đúp tháo rời ngay ở pointerdown).
+            const rollDragGesture = isSkeletonRollDragGesture({
+              archetype: 'skeleton',
+              shiftKey: e.shiftKey,
+              pointerType: e.pointerType,
+              toolMode: toolModeRef.current,
+            });
+            if (rollDragGesture) {
+              skeletonTapRef.current = {
+                instanceId: hitInstId,
+                regionId,
+                pointerId: e.pointerId,
+                startClientX: e.clientX,
+                startClientY: e.clientY,
+              };
+            } else {
+              enterSkeletonObserve(hitInstId, regionId, { focusCamera: false });
+              setDeviceSheetMode('compact');
+              skeletonTapRef.current = {
+                instanceId: hitInstId,
+                regionId,
+                pointerId: e.pointerId,
+                startClientX: e.clientX,
+                startClientY: e.clientY,
+              };
+              if (regionId) {
+                const now = performance.now();
+                const last = skeletonLastClickRef.current;
+                if (
+                  last &&
+                  last.regionId === regionId &&
+                  now - last.time < SKELETON_DOUBLE_TAP_MS
+                ) {
+                  skeletonLastClickRef.current = null;
+                  detachSkeletonRegionAt(hitInstId, regionId);
+                  return;
+                }
+                skeletonLastClickRef.current = { regionId, time: now };
               }
-              skeletonLastClickRef.current = { regionId, time: now };
             }
           }
 
@@ -20936,9 +21008,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             // Ngoại lệ: Shift + kéo (hoặc chế độ Xoay bằng chuột) vẫn
             // đi đường vòng xoay bên dưới — không chặn ở đây.
             if (
-              hitAsset?.geometry.proceduralArchetype === 'skeleton' &&
-              !e.shiftKey &&
-              !(e.pointerType === 'mouse' && toolModeRef.current === 'rotate')
+              isSkeletonRollDragGesture({
+                archetype: hitAsset?.geometry.proceduralArchetype,
+                shiftKey: e.shiftKey,
+                pointerType: e.pointerType,
+                toolMode: toolModeRef.current,
+              })
             ) {
               const skelObj = instanceObjectsRef.current.get(hitInstId);
               if (skelObj && hits.length > 0) {
@@ -22921,6 +22996,13 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
             ds.lastZ = obj.position.z;
             ds.velX = 0;
             ds.velZ = 0;
+            // SỬA VÒNG 6 — hủy mọi đích bay camera đang chạy khi bắt đầu
+            // kéo BẤT KỲ món nào (không chỉ xương): cú bay tới dụng cụ
+            // vừa chọn (effect activeInstance) đặt đích camera ngay sau
+            // khi bấm; nếu người dùng kéo món đó ngay thì camera đang
+            // bay sẽ đánh nhau với tay kéo. Trước đây chỉ hủy cho xương.
+            cameraGoalPosRef.current = null;
+            cameraGoalTargetRef.current = null;
             // Bộ xương người: KHÔNG nâng lên khi bắt đầu kéo — xương lăn
             // trên sàn bằng bánh xe (nâng 1,8 cm trông như nhảy lên rồi
             // rơi xuống, là một phần của cảm giác "giật" khi Tran kéo).
@@ -23814,9 +23896,52 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           e.clientX - skelTap.startClientX,
           e.clientY - skelTap.startClientY,
         );
-        if (tapMoved < 6 && !dragStateRef.current.isDragging) {
+        // SỬA VÒNG 6 — chọn xương HOÃN từ pointerdown (xem
+        // cham-keo-xuong.ts): chỉ khi xác nhận là chạm nhẹ thì mới
+        // chọn + vào chế độ xem + mở thẻ tên/chức năng + bay camera;
+        // đã kéo lăn thì bỏ qua để xương dừng đúng chỗ tay thả.
+        const tapOutcome = classifySkeletonPointerEnd({
+          movedPx: tapMoved,
+          dragHasMoved: activeSkeletonDragRef.current?.hasMoved ?? false,
+          isDragging: dragStateRef.current.isDragging,
+        });
+        if (tapOutcome === 'tap-select') {
           skeletonTapKeepRef.current = true;
-          focusSkeletonCamera(skelTap.instanceId, null);
+          if (selectedInstanceIdRef.current !== skelTap.instanceId) {
+            selectedInstanceIdRef.current = skelTap.instanceId;
+            onSelectInstanceRef.current(skelTap.instanceId);
+          }
+          const tappedRegionId = skelTap.regionId;
+          if (tappedRegionId) {
+            const now = performance.now();
+            const last = skeletonLastClickRef.current;
+            if (
+              last &&
+              last.regionId === tappedRegionId &&
+              now - last.time < SKELETON_DOUBLE_TAP_MS
+            ) {
+              // Nhấp đúp vào cùng vùng trong 400 ms → tháo rời vùng
+              // đó (detach tự focus camera vào xương đã tháo).
+              skeletonLastClickRef.current = null;
+              detachSkeletonRegionAt(skelTap.instanceId, tappedRegionId);
+            } else {
+              skeletonLastClickRef.current = {
+                regionId: tappedRegionId,
+                time: now,
+              };
+              enterSkeletonObserve(skelTap.instanceId, tappedRegionId, {
+                focusCamera: false,
+              });
+              setDeviceSheetMode('compact');
+              focusSkeletonCamera(skelTap.instanceId, null);
+            }
+          } else {
+            enterSkeletonObserve(skelTap.instanceId, null, {
+              focusCamera: false,
+            });
+            setDeviceSheetMode('compact');
+            focusSkeletonCamera(skelTap.instanceId, null);
+          }
         }
       }
 
@@ -28380,47 +28505,32 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
   };
 
   const handleFocusCameraPreset = useCallback(
-    (preset: 'bench-close' | 'room-overview') => {
+    (
+      preset: 'bench-close' | 'room-overview' | 'default',
+    ) => {
       labSoundEngine.play('camera-zoom', 0.85);
       // Mọi lần về góc nhìn chuẩn / toàn phòng đều rời chế độ xem gần phản ứng.
       setIsReactionCloseupActive(false);
       const viewportW = mountRef.current?.clientWidth ?? window.innerWidth;
       const viewportH = mountRef.current?.clientHeight ?? window.innerHeight;
       const isPortraitMobile = viewportW < 768 && viewportW < viewportH;
-      if (preset === 'room-overview') {
-        // Camera cao + lùi xa để thấy cả bộ xương đứng ở góc phải phòng
-        // (6,6; −3,3) lẫn bàn giữa — preset cũ (0; 2,15; 2,85) ngắm tâm
-        // bàn nên bộ xương nằm hoàn toàn ngoài khung hình bên phải.
-        cameraGoalPosRef.current = new THREE.Vector3(
-          0.0,
-          isPortraitMobile ? 2.35 : 3.0,
-          isPortraitMobile ? 3.35 : 4.8,
-        );
-        cameraGoalTargetRef.current = new THREE.Vector3(
-          isPortraitMobile ? 0.0 : 0.8,
-          isPortraitMobile ? 0.88 : 0.7,
-          isPortraitMobile ? -0.1 : -0.5,
-        );
-        onNotify(
-          'Chế độ Xem Toàn Phòng Kín: Góc nhìn giới hạn bên trong phòng thí nghiệm 3D.',
-          'info',
-        );
-      } else {
-        cameraGoalPosRef.current = new THREE.Vector3(
-          0.0,
-          BENCH_SURFACE_Y + (isPortraitMobile ? 0.88 : 1.28),
-          isPortraitMobile ? 1.62 : 2.9,
-        );
-        cameraGoalTargetRef.current = new THREE.Vector3(
-          0.0,
-          BENCH_SURFACE_Y + (isPortraitMobile ? -0.3 : 0.26),
-          isPortraitMobile ? 0.1 : -0.55,
-        );
-        onNotify(
-          'Đã đưa camera về Góc Nhìn Chuẩn bao quát bàn gỗ & tủ kính 2 tầng.',
-          'info',
-        );
-      }
+      // SỬA VÒNG 6: vị trí + điểm ngắm của từng preset tính ở
+      // resolveCameraPreset (goc-nhin-mac-dinh.ts, có test khóa) — thêm
+      // preset 'default' để nút "Đặt lại góc nhìn" khôi phục đúng góc
+      // MẶC ĐỊNH khi mở app (trước đây nút reset chỉ về 'bench-close'
+      // là góc sát bàn, không phải góc mở app, nên người kiểm tra
+      // không tìm được đường về góc mặc định).
+      const view = resolveCameraPreset(preset, isPortraitMobile);
+      cameraGoalPosRef.current = new THREE.Vector3(...view.position);
+      cameraGoalTargetRef.current = new THREE.Vector3(...view.target);
+      onNotify(
+        preset === 'default'
+          ? 'Đã đặt lại góc nhìn mặc định (thấy cả bộ xương góc phải phòng + bàn thí nghiệm).'
+          : preset === 'room-overview'
+            ? 'Chế độ Xem Toàn Phòng Kín: Góc nhìn giới hạn bên trong phòng thí nghiệm 3D.'
+            : 'Đã đưa camera về Góc Nhìn Chuẩn bao quát bàn gỗ & tủ kính 2 tầng.',
+        'info',
+      );
       requestRenderRef.current();
     },
     [onNotify],
@@ -29043,8 +29153,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     // onSelectInstance. Đọc + dọn cờ ngay tại đây (effect chạy đồng
     // bộ sau lần chọn đó); chọn qua chip/tìm kiếm/bấm trực tiếp không
     // đặt cờ nên vẫn bay camera như cũ.
-    const suppressFly = suppressCameraFlyRef.current;
-    suppressCameraFlyRef.current = false;
+    // SỬA VÒNG 6 (lỗi Preview vòng 5 — cờ kẹt + mất bay tới): cờ giờ
+    // gắn theo instanceId (xem bay-camera-toi-dung-cu.ts) nên chỉ chặn
+    // khi đúng món được bấm nhãn; luôn dọn cờ sau khi đọc kể cả khi
+    // không bay. Đồng thời THÊM bay tới dụng cụ thường (trước đây chỉ
+    // có bay vào/ra chế độ xem xương nên chọn bằng chip/tìm kiếm thì
+    // camera đứng yên): bay khi chọn đổi sang món thường đã có từ
+    // trước, không bay khi vừa đặt món mới lên bàn hay khi chỉ commit
+    // vị trí sau khi kéo.
+    const suppressFly = isCameraFlySuppressed(
+      suppressCameraFlyRef.current,
+      activeInstance?.instanceId ?? null,
+    );
+    suppressCameraFlyRef.current = null;
+    const prevInstances = prevSelectionInstancesRef.current;
+    const wasKnownInstance =
+      activeInstance !== null &&
+      prevInstances !== null &&
+      prevInstances.some((i) => i.instanceId === activeInstance.instanceId);
+    prevSelectionInstancesRef.current = instances;
     if (activeInstance && arch === 'skeleton') {
       if (!obs || obs.instanceId !== activeInstance.instanceId) {
         // Chạm trực tiếp trên xương đang diễn ra thì HOÃN bay camera:
@@ -29054,8 +29181,60 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           focusCamera: !suppressFly && skeletonTapRef.current === null,
         });
       }
+      lastCameraFlyInstanceIdRef.current = activeInstance.instanceId;
     } else if (obs) {
       exitSkeletonObserve({ flyCamera: !suppressFly });
+      lastCameraFlyInstanceIdRef.current = activeInstance?.instanceId ?? null;
+    } else if (
+      activeInstance &&
+      shouldFlyToSelectedInstance({
+        archetype: arch,
+        suppressFly,
+        instanceId: activeInstance.instanceId,
+        lastSelectedInstanceId: lastCameraFlyInstanceIdRef.current,
+        wasKnownInstance,
+        isDragging:
+          dragStateRef.current.isDragging ||
+          activeSkeletonDragRef.current !== null,
+      })
+    ) {
+      // Bay tới dụng cụ thường: ngắm tâm hộp bao, giữ hướng nhìn hiện
+      // tại (chỉ tiến lại gần). Kéo món / xoay camera sẽ hủy đích bay.
+      const camera = cameraRef.current;
+      const orbit = orbitRef.current;
+      const obj = instanceObjectsRef.current.get(activeInstance.instanceId);
+      if (camera && orbit && obj) {
+        const bbox = new THREE.Box3().setFromObject(obj);
+        if (!bbox.isEmpty()) {
+          const center = new THREE.Vector3();
+          const size = new THREE.Vector3();
+          bbox.getCenter(center);
+          bbox.getSize(size);
+          const viewDir = new THREE.Vector3();
+          camera.getWorldDirection(viewDir);
+          const goal = computeFlyToInstanceGoal({
+            center: { x: center.x, y: center.y, z: center.z },
+            sizeM: Math.max(size.x, size.y, size.z),
+            viewDir: { x: viewDir.x, y: viewDir.y, z: viewDir.z },
+          });
+          cameraGoalPosRef.current = new THREE.Vector3(
+            goal.position.x,
+            goal.position.y,
+            goal.position.z,
+          );
+          cameraGoalTargetRef.current = new THREE.Vector3(
+            goal.target.x,
+            goal.target.y,
+            goal.target.z,
+          );
+          requestRenderRef.current();
+        }
+      }
+      lastCameraFlyInstanceIdRef.current = activeInstance.instanceId;
+    } else if (activeInstance) {
+      lastCameraFlyInstanceIdRef.current = activeInstance.instanceId;
+    } else {
+      lastCameraFlyInstanceIdRef.current = null;
     }
   }, [activeInstance, activeAsset, enterSkeletonObserve, exitSkeletonObserve]);
 
@@ -30314,13 +30493,15 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               </button>
             )}
 
-            {/* Góc nhìn chuẩn */}
+            {/* Đặt lại góc nhìn mặc định (SỬA VÒNG 6 — trước đây về
+                'bench-close' là góc sát bàn, không phải góc mặc định
+                khi mở app) */}
             <button
               type="button"
-              onClick={() => handleFocusCameraPreset('bench-close')}
+              onClick={() => handleFocusCameraPreset('default')}
               className="w-10 h-10 rounded-[11px] bg-[#0B192F]/90 active:bg-[#13294B] border border-white/30 text-white flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.38)] cursor-pointer transition-colors"
-              title="Đặt lại góc nhìn chuẩn bàn thí nghiệm"
-              aria-label="Góc nhìn chuẩn"
+              title="Đặt lại góc nhìn mặc định khi mở app"
+              aria-label="Đặt lại góc nhìn mặc định"
             >
               <RotateCcw className="w-4.5 h-4.5 text-[#38BDF8]" />
             </button>
@@ -30567,6 +30748,18 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                   <Maximize2 className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>Toàn phòng</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileToolsOpen(false);
+                    handleFocusCameraPreset('default');
+                  }}
+                  className="col-span-2 min-h-[42px] px-2.5 rounded-[10px] bg-slate-900/90 border border-white/20 text-white text-[12px] font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  <RotateCcw className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                  <span>Đặt lại góc nhìn</span>
+                </button>
               </div>
 
               {/* Thanh trượt độ sáng môi trường 3D trên Mobile */}
@@ -30705,6 +30898,25 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 aria-pressed={isDetailedGuideOn}
               >
                 <HelpCircle className="w-3.5 h-3.5 text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
+              </button>
+
+              {/* Đặt lại góc nhìn (SỬA VÒNG 6 — lỗi phụ Preview vòng 5:
+                  kéo xoay camera rất nhạy, một lần kéo lật camera xuống
+                  dưới lọ natri mà không tìm thấy nút đặt lại góc camera,
+                  phải về Trang chủ rồi thêm dự án mới mới lấy lại góc
+                  mặc định. Nút này LUÔN thấy được trên thanh công cụ
+                  khung 3D, khôi phục đúng góc MẶC ĐỊNH khi mở app —
+                  nút "Góc Nhìn Chuẩn" cũ chỉ về góc sát bàn
+                  ('bench-close'), không phải góc mặc định.) */}
+              <button
+                type="button"
+                onClick={() => handleFocusCameraPreset('default')}
+                className="h-7 px-2 rounded-[7px] bg-[#081528]/35 hover:bg-[#081528]/55 backdrop-blur-md border border-white/35 text-slate-200 text-[11px] font-extrabold flex items-center gap-1 shadow-[0_4px_14px_rgba(0,0,0,0.28)] transition-colors cursor-pointer whitespace-nowrap"
+                title="Đặt lại góc nhìn mặc định khi mở app (thấy cả bộ xương góc phải phòng + bàn thí nghiệm)"
+                aria-label="Đặt lại góc nhìn"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                <span>Đặt lại góc nhìn</span>
               </button>
 
               {/* 1. Ghi hình thực hành / Điều khiển REC */}
@@ -31278,7 +31490,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 // chế độ xem nhưng không bay tới khung toàn thân; đang
                 // xem xương mà chọn món khác thì thoát chế độ xem nhưng
                 // không bay về 'bench-close').
-                suppressCameraFlyRef.current = true;
+                // SỬA VÒNG 6 (lỗi Preview vòng 5 — cờ kẹt): chỉ đặt cờ
+                // khi lựa chọn thực sự đổi + gắn theo instanceId (xem
+                // bay-camera-toi-dung-cu.ts); bấm nhãn vào món đang
+                // chọn thì không đặt cờ (không có cú bay nào để chặn).
+                if (
+                  shouldSetCameraFlySuppress({
+                    labelInstanceId: lbl.instanceId,
+                    selectedInstanceId: selectedInstanceIdRef.current,
+                  })
+                ) {
+                  suppressCameraFlyRef.current = {
+                    instanceId: lbl.instanceId,
+                  };
+                }
                 onSelectInstance(lbl.instanceId);
               }}
               onContextMenu={(e) => {
@@ -37132,8 +37357,10 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         </span>
                       </span>
                       <span className="text-[11px] leading-snug text-slate-300/90">
-                        Kéo vòng xanh quanh dụng cụ để xoay 360° · hoặc giữ
-                        Shift rồi kéo thân vật
+                        {activeAsset.geometry.proceduralArchetype ===
+                        'skeleton'
+                          ? 'Kéo thân xương để lăn trên sàn (không cần Shift) · giữ Shift rồi kéo thân để xoay 360° · hoặc kéo vòng xanh để xoay'
+                          : 'Kéo vòng xanh quanh dụng cụ để xoay 360° · hoặc giữ Shift rồi kéo thân vật'}
                       </span>
                     </>
                   )}
@@ -37488,17 +37715,20 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               />
             </button>
 
-            {/* 6. Đặt lại góc nhìn chuẩn bàn thí nghiệm */}
+            {/* 6. Đặt lại góc nhìn mặc định (SỬA VÒNG 6 — trước đây về
+                'bench-close' là góc sát bàn, không phải góc mặc định
+                khi mở app; nút này luôn thấy được trên thanh công cụ
+                dọc phải khung 3D) */}
             <button
               type="button"
-              onClick={() => handleFocusCameraPreset('bench-close')}
+              onClick={() => handleFocusCameraPreset('default')}
               className={`w-8 h-8 rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${
                 isDarkMode
                   ? 'text-slate-100 hover:bg-white/15'
                   : 'text-[#051630] hover:bg-white/35'
               }`}
-              title="Đặt lại góc nhìn chuẩn bàn thí nghiệm"
-              aria-label="Đặt lại góc nhìn chuẩn"
+              title="Đặt lại góc nhìn mặc định khi mở app (thấy cả bộ xương góc phải phòng + bàn thí nghiệm)"
+              aria-label="Đặt lại góc nhìn mặc định"
             >
               <RotateCcw
                 className={`w-4 h-4 ${

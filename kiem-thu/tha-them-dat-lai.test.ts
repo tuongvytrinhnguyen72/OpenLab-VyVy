@@ -66,6 +66,7 @@ import { NEURAL_DEVICE_NODES } from '../src/nghiep-vu/mang-no-ron';
 import { buildProceduralEquipmentGroup } from '../src/phong-lab-3d/mo-hinh-dung-cu-3d';
 import {
   DROP_ASSET_MIME,
+  computeBenchGridCell,
   emptyBenchScene,
   isListableCatalogAsset,
   readDroppedAssetId,
@@ -330,6 +331,91 @@ function testSpawnSpread(): void {
   );
 }
 
+// F. Rải vị trí khi đặt bằng nút "Đặt lên bàn" TRONG DANH MỤC
+// (vòng 6 — lỗi Preview vòng 5: 4 món đặt bằng nút chụm 1 điểm giữa
+// bàn, 4 nhãn xếp thành cột dọc, mặt bàn xung quanh trống trơn).
+// Mô phỏng đúng handleAddAssetToScene (App.tsx) sau sửa: vị trí xin
+// là ô lưới rải khắp bàn (computeBenchGridCell theo idx = tổng số
+// instance), rồi resolveSpawnPosition tránh chồng món đã có (0,16 m,
+// tìm tới 0,8 m) — KHÔNG còn xoắn ốc quanh tâm bàn (bán kính tối đa
+// 0,43 m) như vòng 5.
+// ---------------------------------------------------------------------------
+function testCatalogButtonSpread(): void {
+  console.log('F. Rải vị trí đặt — 4 món đặt bằng nút trong danh mục:');
+  const demoBench: SpawnPosition[] = INITIAL_DEMO_SCENE.instances
+    .filter((i) => i.visible && i.parentZone !== 'room-floor')
+    .map(
+      (i) =>
+        [
+          i.transform.positionM[0],
+          0,
+          i.transform.positionM[2],
+        ] as SpawnPosition,
+    );
+  check(
+    'F0. Scene demo có đúng 7 món trên bàn (điểm xuất phát của test)',
+    demoBench.length === 7,
+    `got ${demoBench.length} món`,
+  );
+  // Đặt 4 món liên tiếp như người kiểm tra đã làm: idx tăng theo tổng
+  // số instance (demo + món vừa đặt).
+  const occupied: SpawnPosition[] = [...demoBench];
+  const placed: SpawnPosition[] = [];
+  for (let k = 0; k < 4; k++) {
+    const idx = INITIAL_DEMO_SCENE.instances.length + k;
+    const cell = computeBenchGridCell(idx);
+    const pos = resolveSpawnPosition(cell, occupied, 0.16, 0.8);
+    placed.push(pos);
+    occupied.push(pos);
+  }
+  let minPair = Infinity;
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      minPair = Math.min(minPair, distXZ(placed[i], placed[j]));
+    }
+  }
+  check(
+    'F1. 4 món đặt bằng nút → cách nhau ≥ 0,16 m (không chồng nhau)',
+    minPair >= 0.16,
+    `vị trí: ${placed.map((p) => `(${p[0]}, ${p[2]})`).join(' ')} — cặp gần nhất ${minPair.toFixed(3)} m`,
+  );
+  let minToDemo = Infinity;
+  for (const p of placed) {
+    for (const d of demoBench) {
+      minToDemo = Math.min(minToDemo, distXZ(p, d));
+    }
+  }
+  check(
+    'F2. Không món nào chồng lên 7 món demo (cách ≥ 0,16 m)',
+    minToDemo >= 0.16,
+    `gần demo nhất ${minToDemo.toFixed(3)} m`,
+  );
+  const xs = placed.map((p) => p[0]);
+  const spanX = Math.max(...xs) - Math.min(...xs);
+  check(
+    'F3. 4 món RẢI KHẮP bàn (bề rộng theo X ≥ 1,2 m — không chụm giữa bàn)',
+    spanX >= 1.2,
+    `x từ ${Math.min(...xs)} tới ${Math.max(...xs)} — bề rộng ${spanX.toFixed(2)} m`,
+  );
+  check(
+    'F4. Cả 4 vị trí đều trong giới hạn bàn (x ≤ 1,65 m, z ≤ 0,675 m)',
+    placed.every((p) => Math.abs(p[0]) <= 1.65 && Math.abs(p[2]) <= 0.675),
+  );
+  // Lưới ô: 2 ô liên tiếp luôn cách nhau ≥ 0,5 m (không có 2 lần đặt
+  // liên tiếp nào rơi vào cùng một góc bàn).
+  let minCellStep = Infinity;
+  for (let i = 0; i < 15; i++) {
+    const a = computeBenchGridCell(i);
+    const b = computeBenchGridCell(i + 1);
+    minCellStep = Math.min(minCellStep, distXZ(a, b));
+  }
+  check(
+    'F5. 2 ô lưới liên tiếp cách nhau ≥ 0,5 m (kể cả ô cuối → ô đầu)',
+    minCellStep >= 0.5,
+    `bước lưới nhỏ nhất ${minCellStep.toFixed(3)} m`,
+  );
+}
+
 function approx(a: number, b: number, eps = 1e-6): boolean {
   return Math.abs(a - b) <= eps;
 }
@@ -339,6 +425,7 @@ testDragFailItems();
 testEmptyBenchReset();
 testHidePhStrip();
 testSpawnSpread();
+testCatalogButtonSpread();
 
 console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {

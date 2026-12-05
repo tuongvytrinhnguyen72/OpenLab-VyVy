@@ -24,6 +24,10 @@
  *  A. Offset bám tay từ điểm bấm thật: chỉ vài cm (khóa lỗi offset mét).
  *  B. Vị trí đích theo tay kéo: đi đúng hướng kéo, kẹp không xuyên bàn.
  *  C. Nhận diện bộ phận chân đế (chân đế / bánh xe).
+ *  D. Phân biệt bấm nhẹ với kéo (vòng 6 — mô phỏng chuỗi pointerdown →
+ *     pointermove → pointerup: bấm nhẹ = chọn thẻ; kéo = lăn; không
+ *     cần Shift; Shift + kéo / chế độ Xoay = xoay).
+ *  E. Dải sau bàn bị cấm (vòng 6 — xương không lăn vào sau tủ kính).
  */
 
 import * as THREE from 'three';
@@ -32,6 +36,16 @@ import {
   computeSkeletonGrabOffset,
   isSkeletonBasePartName,
 } from '../src/nghiep-vu/keo-xuong-nguoi';
+import {
+  isSkeletonRollDragGesture,
+  skeletonPointerDown,
+  skeletonPointerMove,
+  skeletonPointerUp,
+} from '../src/nghiep-vu/cham-keo-xuong';
+import {
+  computeSkeletonDefaultPosition,
+  isSkeletonFloorPositionClearOfBench,
+} from '../src/phong-lab-3d/xuong-nguoi/du-lieu';
 import { getDefaultCameraView } from '../src/phong-lab-3d/goc-nhin-mac-dinh';
 
 let failures = 0;
@@ -143,10 +157,193 @@ function testBasePartNames(): void {
   );
 }
 
+function testTapVsDragMachine(): void {
+  console.log(
+    'D. Phân biệt bấm nhẹ với kéo (vòng 6 — mô phỏng chuỗi pointerdown → pointermove → pointerup):',
+  );
+  // D1. Bấm nhẹ vào xương đòn (không di chuyển): chọn thẻ, không lăn.
+  let state = skeletonPointerDown({
+    instanceId: 'inst-xuong',
+    regionId: 'xuong-don',
+    pointerId: 1,
+    clientX: 600,
+    clientY: 300,
+  });
+  let up = skeletonPointerUp(state, { pointerId: 1, clientX: 601, clientY: 301 });
+  check(
+    'D1. Bấm nhẹ (di chuyển 1 px) → chọn thẻ tên/chức năng (tap-select)',
+    up.outcome === 'tap-select',
+    `outcome=${up.outcome}`,
+  );
+  // D2. Kéo 120 px sang trái (không Shift): bắt đầu lăn, nhả ra là drag-end.
+  state = skeletonPointerDown({
+    instanceId: 'inst-xuong',
+    regionId: 'xuong-suon',
+    pointerId: 1,
+    clientX: 600,
+    clientY: 300,
+  });
+  const moved = skeletonPointerMove(state, {
+    pointerId: 1,
+    clientX: 480,
+    clientY: 300,
+  });
+  check(
+    'D2. Kéo 120 px → bắt đầu lăn (startedRoll = true)',
+    moved.startedRoll === true && moved.state.phase === 'rolling',
+    `startedRoll=${moved.startedRoll} phase=${moved.state.phase}`,
+  );
+  up = skeletonPointerUp(moved.state, {
+    pointerId: 1,
+    clientX: 480,
+    clientY: 300,
+  });
+  check(
+    'D3. Nhả tay sau khi kéo → kết thúc kéo (drag-end), KHÔNG chọn thẻ',
+    up.outcome === 'drag-end',
+    `outcome=${up.outcome}`,
+  );
+  // D4. Di chuyển 5 px (dưới ngưỡng 6 px) vẫn là chạm nhẹ.
+  state = skeletonPointerDown({
+    instanceId: 'inst-xuong',
+    regionId: 'xuong-chay',
+    pointerId: 1,
+    clientX: 600,
+    clientY: 300,
+  });
+  const small = skeletonPointerMove(state, {
+    pointerId: 1,
+    clientX: 605,
+    clientY: 300,
+  });
+  check(
+    'D4. Di chuyển 5 px (< 6 px) → chưa lăn, vẫn là chạm chờ',
+    small.startedRoll === false && small.state.phase === 'pending',
+    `startedRoll=${small.startedRoll}`,
+  );
+  up = skeletonPointerUp(small.state, {
+    pointerId: 1,
+    clientX: 605,
+    clientY: 300,
+  });
+  check(
+    'D5. Nhả tay sau khi di chuyển 5 px → chọn thẻ (tap-select)',
+    up.outcome === 'tap-select',
+    `outcome=${up.outcome}`,
+  );
+  // D6. pointerup của ngón/chuột khác thì không làm gì.
+  state = skeletonPointerDown({
+    instanceId: 'inst-xuong',
+    regionId: 'xuong-don',
+    pointerId: 1,
+    clientX: 600,
+    clientY: 300,
+  });
+  up = skeletonPointerUp(state, { pointerId: 2, clientX: 600, clientY: 300 });
+  check(
+    'D6. Nhả tay bằng pointerId khác → không chọn, không kết thúc (none)',
+    up.outcome === 'none' && up.state.phase === 'pending',
+    `outcome=${up.outcome}`,
+  );
+  // D7. Điều kiện giương đường kéo: chuột không Shift, không ở chế độ Xoay.
+  check(
+    'D7. Chuột không Shift + chế độ di chuyển → giương đường kéo lăn',
+    isSkeletonRollDragGesture({
+      archetype: 'skeleton',
+      shiftKey: false,
+      pointerType: 'mouse',
+      toolMode: 'translate',
+    }) === true,
+  );
+  check(
+    'D8. Giữ Shift + kéo → KHÔNG giương đường kéo lăn (đi đường xoay)',
+    isSkeletonRollDragGesture({
+      archetype: 'skeleton',
+      shiftKey: true,
+      pointerType: 'mouse',
+      toolMode: 'translate',
+    }) === false,
+  );
+  check(
+    'D9. Chế độ Xoay bằng chuột → KHÔNG giương đường kéo lăn',
+    isSkeletonRollDragGesture({
+      archetype: 'skeleton',
+      shiftKey: false,
+      pointerType: 'mouse',
+      toolMode: 'rotate',
+    }) === false,
+  );
+  check(
+    'D10. Cảm ứng kéo xương → giương đường kéo lăn (không cần Shift)',
+    isSkeletonRollDragGesture({
+      archetype: 'skeleton',
+      shiftKey: false,
+      pointerType: 'touch',
+      toolMode: 'translate',
+    }) === true,
+  );
+  check(
+    'D11. Món khác (không phải xương) → không giương đường kéo xương',
+    isSkeletonRollDragGesture({
+      archetype: 'metal-tongs',
+      shiftKey: false,
+      pointerType: 'mouse',
+      toolMode: 'translate',
+    }) === false,
+  );
+}
+
+function testStripBehindBenchBlocked(): void {
+  console.log(
+    'E. Dải sau bàn bị cấm (vòng 6 — xương không lăn vào sau tủ kính):',
+  );
+  // E1. Kéo từ góc phải (6,6; −3,3) về phía giữa phòng, đích (0; −2):
+  // dải sau bàn bị cấm nên xương dừng ở mép phải dải (x ≈ 2,23), không
+  // vào giữa phòng sau tủ.
+  const toMiddle = computeSkeletonDragTarget(0, -2, 0, 0, 6.6, -3.3);
+  check(
+    'E1. Kéo về giữa phòng sau bàn → dừng ở mép phải dải sau bàn (x ≈ 2,23)',
+    Math.abs(toMiddle.x - 2.23) < 0.01,
+    `đích=(${toMiddle.x.toFixed(3)}, ${toMiddle.z.toFixed(3)})`,
+  );
+  // E2. Kéo dọc vách sau từ phải sang trái: không vượt qua mép dải.
+  const alongWall = computeSkeletonDragTarget(0, -3.3, 0, 0, 6.6, -3.3);
+  check(
+    'E2. Kéo dọc vách sau sang trái → dừng ở mép phải dải (x ≈ 2,23)',
+    Math.abs(alongWall.x - 2.23) < 0.01 &&
+      Math.abs(alongWall.z - -3.3) < 0.01,
+    `đích=(${alongWall.x.toFixed(3)}, ${alongWall.z.toFixed(3)})`,
+  );
+  // E3. Đích ngay sau tủ kính (0; −0,68) cũng bị đẩy ra ngoài dải.
+  const behindCabinet = computeSkeletonDragTarget(0, -0.68, 0, 0, 6.6, -3.3);
+  check(
+    'E3. Đích sau tủ kính (0; −0,68) → bị đẩy ra khỏi dải sau bàn',
+    behindCabinet.x >= 2.23 || behindCabinet.x <= -2.23,
+    `đích=(${behindCabinet.x.toFixed(3)}, ${behindCabinet.z.toFixed(3)})`,
+  );
+  // E4. Sàn trống bên phải phòng vẫn lăn tự do (không bị cấm oan).
+  const openFloor = computeSkeletonDragTarget(5.0, -2.0, 0, 0, 6.6, -3.3);
+  check(
+    'E4. Sàn trống bên phải → lăn đúng đích (5,0; −2,0)',
+    Math.abs(openFloor.x - 5.0) < 0.01 &&
+      Math.abs(openFloor.z - -2.0) < 0.01,
+    `đích=(${openFloor.x.toFixed(3)}, ${openFloor.z.toFixed(3)})`,
+  );
+  // E5. Vị trí mặc định (6,6; −3,3) vẫn hợp lệ (ngoài dải cấm).
+  const def = computeSkeletonDefaultPosition();
+  check(
+    'E5. Vị trí mặc định của xương vẫn ngoài dải cấm',
+    isSkeletonFloorPositionClearOfBench(def.x, def.z) === true,
+    `mặc định=(${def.x}, ${def.z})`,
+  );
+}
+
 async function main(): Promise<void> {
   testGrabOffset();
   testDragTarget();
   testBasePartNames();
+  testTapVsDragMachine();
+  testStripBehindBenchBlocked();
   console.log(`\nkeo-lan-xuong-nguoi: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

@@ -14,6 +14,8 @@
  * cách camera–điểm ngắm 7,62 m < OrbitControls maxDistance 8,5 m nên không
  * bị bóp lại khi mở app.
  */
+import { BENCH_SURFACE_Y } from './dong-co-moi-truong-phong-lab';
+
 export interface DefaultCameraView {
   position: [number, number, number];
   target: [number, number, number];
@@ -24,4 +26,55 @@ export function getDefaultCameraView(isPortraitMobile: boolean): DefaultCameraVi
     return { position: [-2.5, 2.2, 4.2], target: [2.5, 0.9, -1.4] };
   }
   return { position: [0.0, 3.0, 4.8], target: [0.8, 0.7, -0.5] };
+}
+
+/**
+ * Độ nhạy kéo xoay camera của OrbitControls (mặc định của three.js là
+ * 1,0). SỬA VÒNG 6 (lỗi phụ Preview vòng 5 — kéo xoay camera rất nhạy/
+ * khó lường: một lần kéo lật camera thành góc nhìn từ trên xuống rồi
+ * chui xuống dưới lọ natri): giảm còn 0,55 để một lần kéo chỉ xoay
+ * vừa phải, dễ đoán; nút "Đặt lại góc nhìn" khôi phục góc mặc định khi
+ * lỡ xoay quá đà (xem handleFocusCameraPreset 'default').
+ */
+export const ORBIT_ROTATE_SPEED = 0.55;
+
+/** Các preset góc nhìn của handleFocusCameraPreset (khung-nhin-phong-lab-3d.tsx). */
+export type CameraPreset = 'bench-close' | 'room-overview' | 'default';
+
+/**
+ * Vị trí + điểm ngắm của một preset góc nhìn (hàm thuần để test được
+ * bằng `npx tsx kiem-thu/camera-mac-dinh.test.ts`).
+ *  - 'default': góc MẶC ĐỊNH khi mở app (getDefaultCameraView) — nút
+ *    "Đặt lại góc nhìn" khôi phục đúng góc này.
+ *  - 'room-overview': camera cao + lùi xa để thấy cả bộ xương đứng ở
+ *    góc phải phòng (6,6; −3,3) lẫn bàn giữa.
+ *  - 'bench-close': góc nhìn chuẩn sát bàn cho ai muốn làm việc gần.
+ */
+export function resolveCameraPreset(
+  preset: CameraPreset,
+  isPortraitMobile: boolean,
+): DefaultCameraView {
+  if (preset === 'default') return getDefaultCameraView(isPortraitMobile);
+  if (preset === 'room-overview') {
+    return {
+      position: [0.0, isPortraitMobile ? 2.35 : 3.0, isPortraitMobile ? 3.35 : 4.8],
+      target: [
+        isPortraitMobile ? 0.0 : 0.8,
+        isPortraitMobile ? 0.88 : 0.7,
+        isPortraitMobile ? -0.1 : -0.5,
+      ],
+    };
+  }
+  return {
+    position: [
+      0.0,
+      BENCH_SURFACE_Y + (isPortraitMobile ? 0.88 : 1.28),
+      isPortraitMobile ? 1.62 : 2.9,
+    ],
+    target: [
+      0.0,
+      BENCH_SURFACE_Y + (isPortraitMobile ? -0.3 : 0.26),
+      isPortraitMobile ? 0.1 : -0.55,
+    ],
+  };
 }

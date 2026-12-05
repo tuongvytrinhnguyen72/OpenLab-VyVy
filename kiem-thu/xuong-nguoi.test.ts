@@ -775,14 +775,20 @@ function testFocusFraming(): void {
     Math.abs(skelCenter.x) <= 1 && Math.abs(skelCenter.y) <= 1,
     `NDC=(${skelCenter.x.toFixed(2)}, ${skelCenter.y.toFixed(2)})`,
   );
-  const viewportSrc = fs.readFileSync(
-    'src/phong-lab-3d/khung-nhin-phong-lab-3d.tsx',
+  // SỬA VÒNG 6: các preset dời từ handler vào resolveCameraPreset
+  // (goc-nhin-mac-dinh.ts, có test khóa riêng) — kiểm tra ở file mới.
+  const presetSrc = fs.readFileSync(
+    'src/phong-lab-3d/goc-nhin-mac-dinh.ts',
     'utf8',
   );
   check(
     'E4b Preset room-overview trong code dùng camera (0; 3,0; 4,8) ngắm (0,8; 0,7; −0,5)',
-    viewportSrc.includes('isPortraitMobile ? 2.35 : 3.0') &&
-      viewportSrc.includes('isPortraitMobile ? 3.35 : 4.8'),
+    presetSrc.includes('isPortraitMobile ? 2.35 : 3.0') &&
+      presetSrc.includes('isPortraitMobile ? 3.35 : 4.8'),
+  );
+  const viewportSrc = fs.readFileSync(
+    'src/phong-lab-3d/khung-nhin-phong-lab-3d.tsx',
+    'utf8',
   );
   check(
     'E4c Khung 360° xương trong code dùng camera [0,70; +0,60; 1,35]',

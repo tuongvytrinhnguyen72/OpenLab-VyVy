@@ -144,6 +144,58 @@ export function resolveSpawnPosition(
 }
 
 /**
+ * Lưới ô đặt dụng cụ khi bấm nút "Đặt lên bàn" trong danh mục (15 ô rải
+ * khắp mặt bàn, KHÔNG phải xoắn ốc quanh tâm).
+ *
+ * BỐI CẢNH (lỗi Preview vòng 5, 05/12/2026 — đã sửa 1 lần vẫn lỗi):
+ * 4 món đặt bằng nút trong danh mục chụm lại 1 điểm giữa bàn, 4 nhãn
+ * xếp thành cột dọc, mặt bàn xung quanh trống trơn. Truy vết đường chạy
+ * thật: nút "Đặt lên bàn" gọi handleAddAssetToScene (App.tsx) với vị trí
+ * xoắn ốc quanh tâm bàn — góc (idx*1.15) % 2π, bán kính tối đa 0,43 m —
+ * rồi mới qua resolveSpawnPosition (tìm tối đa 0,8 m). Mô phỏng bằng
+ * scene demo thật cho thấy 4 món ra cách nhau 0,176–0,601 m (đúng ≥
+ * 0,16 m) nhưng TẤT CẢ vẫn nằm trong một mảng tròn đường kính 0,86 m
+ * ở giữa bàn dài 3,3 m — nhìn từ góc rộng mặc định thì chỉ là một cụm
+ * chấm nhỏ, nhãn 2D chồng nhau nên hệ chống đè nhãn xếp chúng thành
+ * cột dọc. Sửa đúng gốc: vị trí xin ban đầu phải rải KHẮP bàn ngay từ
+ * đầu (x từ −1,35 tới 1,05; z từ −0,5 tới 0,5), resolveSpawnPosition
+ * chỉ còn là lưới an toàn tránh chồng món đã có.
+ *
+ * Thứ tự 15 ô cố định: 2 ô liên tiếp luôn cách nhau ≥ 0,5 m nên 4 món
+ * đặt liên tiếp không bao giờ rơi vào cùng một góc bàn; ô lấy theo
+ * `idx % 15` (idx = tổng số instance) nên đặt thêm món thứ 16 lại quay
+ * về ô đầu (lúc đó resolveSpawnPosition sẽ đẩy ra chỗ trống).
+ */
+const BENCH_GRID_CELLS: ReadonlyArray<readonly [number, number]> = [
+  [-0.15, 0.0],
+  [1.05, 0.0],
+  [-1.35, 0.0],
+  [0.45, 0.5],
+  [-0.75, -0.5],
+  [0.45, -0.5],
+  [-1.35, 0.5],
+  [1.05, -0.5],
+  [-0.75, 0.5],
+  [-0.15, 0.5],
+  [1.05, 0.5],
+  [-1.35, -0.5],
+  [-0.75, 0.0],
+  [0.45, 0.0],
+  [-0.15, -0.5],
+];
+
+/** Ô lưới bàn cho lần đặt thứ `instanceIndex` (đặt bằng nút danh mục). */
+export function computeBenchGridCell(instanceIndex: number): SpawnPosition {
+  const cell =
+    BENCH_GRID_CELLS[
+      ((instanceIndex % BENCH_GRID_CELLS.length) +
+        BENCH_GRID_CELLS.length) %
+        BENCH_GRID_CELLS.length
+    ];
+  return [cell[0], 0, cell[1]];
+}
+
+/**
  * Độ lệch đặt dụng cụ "cạnh" một món neo (lọ natri / bình clo) khi nút
  * "Đặt đủ dụng cụ" đặt nhiều món cùng lúc (handleNaClSpawnEquipment,
  * App.tsx).

@@ -15,7 +15,11 @@
  */
 
 import * as THREE from 'three';
-import { getDefaultCameraView } from '../src/phong-lab-3d/goc-nhin-mac-dinh';
+import {
+  getDefaultCameraView,
+  ORBIT_ROTATE_SPEED,
+  resolveCameraPreset,
+} from '../src/phong-lab-3d/goc-nhin-mac-dinh';
 import {
   computeSkeletonDefaultPosition,
   SKELETON_HEIGHT_M,
@@ -132,10 +136,79 @@ function testDistanceAndRoom(): void {
   }
 }
 
+function testCameraPresets(): void {
+  console.log(
+    'D. Preset góc nhìn + nút "Đặt lại góc nhìn" (vòng 6 — lỗi phụ Preview vòng 5):',
+  );
+  const defLandscape = getDefaultCameraView(false);
+  const presetDefault = resolveCameraPreset('default', false);
+  check(
+    'D1. Preset \'default\' (ngang) = đúng góc mặc định khi mở app',
+    approx(presetDefault.position[0], defLandscape.position[0]) &&
+      approx(presetDefault.position[1], defLandscape.position[1]) &&
+      approx(presetDefault.position[2], defLandscape.position[2]) &&
+      approx(presetDefault.target[0], defLandscape.target[0]) &&
+      approx(presetDefault.target[1], defLandscape.target[1]) &&
+      approx(presetDefault.target[2], defLandscape.target[2]),
+    `preset=(${presetDefault.position.join(', ')}) ngắm (${presetDefault.target.join(', ')})`,
+  );
+  const defPortrait = getDefaultCameraView(true);
+  const presetDefaultPortrait = resolveCameraPreset('default', true);
+  check(
+    'D2. Preset \'default\' (dọc) = đúng góc mặc định màn dọc',
+    approx(presetDefaultPortrait.position[0], defPortrait.position[0]) &&
+      approx(presetDefaultPortrait.target[0], defPortrait.target[0]),
+    `preset=(${presetDefaultPortrait.position.join(', ')})`,
+  );
+  // 'room-overview' và 'bench-close' giữ đúng giá trị cũ (chỉ dời từ
+  // handler vào resolveCameraPreset, không đổi số).
+  const room = resolveCameraPreset('room-overview', false);
+  check(
+    'D3. Preset \'room-overview\' (ngang) giữ giá trị cũ (0; 3,0; 4,8) ngắm (0,8; 0,7; −0,5)',
+    approx(room.position[0], 0) &&
+      approx(room.position[1], 3.0) &&
+      approx(room.position[2], 4.8) &&
+      approx(room.target[0], 0.8) &&
+      approx(room.target[1], 0.7) &&
+      approx(room.target[2], -0.5),
+    `preset=(${room.position.join(', ')}) ngắm (${room.target.join(', ')})`,
+  );
+  const bench = resolveCameraPreset('bench-close', false);
+  check(
+    'D4. Preset \'bench-close\' (ngang) giữ giá trị cũ (0; 2,10; 2,9) ngắm (0; 1,08; −0,55)',
+    approx(bench.position[0], 0) &&
+      approx(bench.position[1], 2.1, 0.001) &&
+      approx(bench.position[2], 2.9) &&
+      approx(bench.target[0], 0) &&
+      approx(bench.target[1], 1.08, 0.001) &&
+      approx(bench.target[2], -0.55),
+    `preset=(${bench.position.join(', ')}) ngắm (${bench.target.join(', ')})`,
+  );
+  check(
+    'D5. Preset \'default\' khác hẳn \'bench-close\' (reset về góc mặc định, không phải góc sát bàn)',
+    Math.hypot(
+      presetDefault.position[0] - bench.position[0],
+      presetDefault.position[1] - bench.position[1],
+      presetDefault.position[2] - bench.position[2],
+    ) > 1.0,
+    `default z=${presetDefault.position[2]} — bench-close z=${bench.position[2]}`,
+  );
+  check(
+    'D6. Độ nhạy kéo xoay camera giảm còn 0,55 (mặc định three.js là 1,0)',
+    approx(ORBIT_ROTATE_SPEED, 0.55) && ORBIT_ROTATE_SPEED < 1.0,
+    `ORBIT_ROTATE_SPEED=${ORBIT_ROTATE_SPEED}`,
+  );
+}
+
+function approx(a: number, b: number, eps = 1e-9): boolean {
+  return Math.abs(a - b) <= eps;
+}
+
 async function main(): Promise<void> {
   testDesktop();
   testPortrait();
   testDistanceAndRoom();
+  testCameraPresets();
   console.log(`\ndefaultCamera: ${checks - failures}/${checks} kiểm tra đạt.`);
   if (failures > 0) {
     console.log(`THẤT BẠI: ${failures} kiểm tra.`);

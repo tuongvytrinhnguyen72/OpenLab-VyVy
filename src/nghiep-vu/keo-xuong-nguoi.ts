@@ -17,7 +17,8 @@
  * hai: offset tính từ ĐIỂM BẤM THẬT trên xương (hits[0].point) nên
  * xương nằm đúng dưới tay; orbit tắt ngay ở pointerdown; di chuyển
  * tính trên mặt sàn rồi kẹp bằng clampSkeletonFloorPosition (không
- * xuyên bàn/tường, không đè ổ điện) + lăn bánh xe theo quãng đường.
+ * xuyên bàn/tường, không đè ổ điện, không lăn vào dải sau bàn nơi tủ
+ * kính che khuất — sửa vòng 6) + lăn bánh xe theo quãng đường.
  *
  * Quy ước thao tác (đã ghi trong gợi ý dưới bảng xương):
  *  - Kéo bộ xương (thân HOẶC chân đế/trục đứng), không cần Shift →

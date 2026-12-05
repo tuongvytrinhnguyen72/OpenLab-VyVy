@@ -454,7 +454,16 @@ const FLOOR_OUTLET_CLEAR_M = 0.55;
 const BENCH_BLOCK = {
   minX: -1.9,
   maxX: 1.9,
-  minZ: 0.0,
+  // SỬA VÒNG 6 (lỗi Preview vòng 5 — kéo xương 1 lần rồi nằm SAU TỦ
+  // KÍNH, bị tủ che một phần, không tái hiện được): trước đây minZ = 0
+  // nên dải sàn SAU BÀN (z từ −3,42 tới 0, giữa bàn và vách sau) vẫn
+  // cho lăn — xương lăn vào đó thì từ góc nhìn mặc định bị bàn + tủ
+  // kính 2 tầng trên bàn che khuất, học sinh không với tới được. Giờ
+  // khối cấm kéo dài tới vách sau (minZ = −3,42, bằng giới hạn sàn)
+  // nên xương chỉ lăn được ở sàn trống nhìn thấy được, không đi sau
+  // tủ/bàn nữa. Tủ kính đặt TRÊN bàn tại (0; −0,68) nên nằm trong
+  // khối cấm này.
+  minZ: -3.42,
   maxZ: 2.1,
 } as const;
 
@@ -528,16 +537,18 @@ export function clampSkeletonFloorPosition(
     // Khoảng cách có dấu từ điểm tham chiếu tới từng mép: điểm tham chiếu
     // là vị trí trước đó khi kéo (xương đang ở ngoài khối bàn) nên mép
     // gần nó nhất chính là mép xương vừa đi vào — đẩy về mép đó.
+    // SỬA VÒNG 6: KHÔNG xét mép sau (minZ) — mép sau là vách sau của
+    // phòng, đẩy về đó thì kẹp giới hạn sàn (−3,42) lại đưa xương về
+    // đúng trong khối cấm (dải sau bàn), xương kẹt sau tủ không ra
+    // được. Xương chỉ thoát được sang 2 bên hoặc ra phía trước bàn.
     const refX = prevX ?? cx;
     const refZ = prevZ ?? cz;
     const toLeft = refX - BENCH_BLOCK.minX;
     const toRight = BENCH_BLOCK.maxX - refX;
-    const toBack = refZ - BENCH_BLOCK.minZ;
     const toFront = BENCH_BLOCK.maxZ - refZ;
-    const minPen = Math.min(toLeft, toRight, toBack, toFront);
+    const minPen = Math.min(toLeft, toRight, toFront);
     if (minPen === toLeft) cx = BENCH_BLOCK.minX - SKELETON_BASE_RADIUS_M;
     else if (minPen === toRight) cx = BENCH_BLOCK.maxX + SKELETON_BASE_RADIUS_M;
-    else if (minPen === toBack) cz = BENCH_BLOCK.minZ - SKELETON_BASE_RADIUS_M;
     else cz = BENCH_BLOCK.maxZ + SKELETON_BASE_RADIUS_M;
     cx = THREE_CLAMP(cx, -SKELETON_FLOOR_LIMIT_X_M, SKELETON_FLOOR_LIMIT_X_M);
     cz = THREE_CLAMP(cz, -3.42, SKELETON_FLOOR_LIMIT_Z_M);

@@ -50,6 +50,7 @@ import {
 import { findDippedStripInVessel } from './nghiep-vu/ghep-mau-giay-thu';
 import { computePascalSimulationMetrics } from './phong-lab-3d/mo-hinh-dung-cu-3d';
 import {
+  computeBenchGridCell,
   computeNaClSpawnOffset,
   emptyBenchScene,
   isListableCatalogAsset,
@@ -1451,15 +1452,17 @@ export default function App() {
           (i) => i.assetId === asset.assetId,
         ).length;
         const idx = prev.instances.length;
-        const angle = (idx * 1.15) % (Math.PI * 2);
-        const radius = 0.16 + (idx % 4) * 0.09;
+        // SỬA VÒNG 6 (lỗi Preview vòng 5 — 4 món đặt bằng nút danh mục
+        // vẫn chụm 1 điểm giữa bàn): vị trí xoắn ốc cũ quanh tâm bàn
+        // (bán kính tối đa 0,43 m) gom mọi món vào một mảng tròn đường
+        // kính 0,86 m giữa bàn dài 3,3 m — nhìn từ góc rộng chỉ là cụm
+        // chấm nhỏ, nhãn chồng thành cột dọc. Giờ lấy ô lưới rải khắp
+        // bàn (computeBenchGridCell, xem tien-ich-tha-len-ban.ts);
+        // resolveSpawnPosition bên dưới vẫn tránh chồng món đã có.
+        const gridCell = computeBenchGridCell(idx);
         const archSpawn = asset.geometry.proceduralArchetype;
-        let rawPosX = customPosM
-          ? customPosM[0]
-          : Number((Math.cos(angle) * radius).toFixed(3));
-        let rawPosZ = customPosM
-          ? customPosM[2]
-          : Number((Math.sin(angle) * radius * 0.65).toFixed(3));
+        let rawPosX = customPosM ? customPosM[0] : gridCell[0];
+        let rawPosZ = customPosM ? customPosM[2] : gridCell[2];
         if (!customPosM && archSpawn === 'laser-3beam-source') {
           rawPosX = -0.24;
           rawPosZ = Number(((existingCount % 3) * 0.12 - (existingCount > 0 ? 0.06 : 0)).toFixed(3));
@@ -1515,16 +1518,15 @@ export default function App() {
           finalPosX = clamped.x;
           finalPosZ = clamped.z;
         } else if (archSpawn !== 'skeleton') {
-          // SỬA VÒNG 5 (lỗi Preview vòng 4 — 4 món đặt lên bàn vẫn
-          // chồng cụm): trước đây CHỈ kéo-thả (customPosM) mới rải ra
-          // chỗ trống; đặt bằng nút dùng vị trí xoắn ốc quanh tâm bàn
-          // (bán kính tối đa 0,43 m) nên bình clo + lọ natri + dao +
-          // kẹp dồn cụm giữa bàn, chồng lên 7 món demo đã chiếm dải
-          // giữa — kẹp nằm sau/dưới bình clo, dao nằm sau lọ natri.
-          // Giờ ĐẶT BẰNG NÚT cũng rải như kéo-thả (trừ vị trí đặc biệt
-          // có chủ ý: laser đặt theo hàng, quang học đặt theo tia).
-          // Đặt bằng nút được tìm xa hơn (0,8 m) để thoát khỏi dải
-          // giữa đang chật; kéo-thả giữ 0,4 m như cũ.
+          // SỬA VÒNG 6 (lỗi Preview vòng 5 — 4 món đặt lên bàn vẫn
+          // chồng cụm): vòng 5 đã cho đặt bằng nút cũng qua
+          // resolveSpawnPosition, nhưng vị trí xin ban đầu vẫn là xoắn
+          // ốc quanh tâm bàn (bán kính tối đa 0,43 m) nên 4 món chỉ
+          // rải trong một mảng tròn nhỏ giữa bàn, nhìn từ góc rộng vẫn
+          // như một cụm chấm. Giờ vị trí xin là ô lưới rải khắp bàn
+          // (computeBenchGridCell) nên món mới rơi vào các góc bàn
+          // khác nhau ngay từ đầu (trừ vị trí đặc biệt có chủ ý:
+          // laser đặt theo hàng, quang học đặt theo tia).
           const isSpecialPlacement =
             (!customPosM && archSpawn === 'laser-3beam-source') ||
             (!customPosM && isOpticArchetype(archSpawn));

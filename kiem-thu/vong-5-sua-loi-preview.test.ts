@@ -380,11 +380,17 @@ function testSkeletonDragWiring(): void {
   );
   // Nhánh kéo riêng ở pointerdown: xương + không Shift + không ở chế
   // độ Xoay bằng chuột → đặt activeSkeletonDragRef, tắt orbit, return.
+  // SỬA VÒNG 6: điều kiện dời vào hàm thuần isSkeletonRollDragGesture
+  // (cham-keo-xuong.ts, có test khóa riêng) để 3 chỗ dùng (chọn hoãn,
+  // nhánh kéo, test) không lệch nhau.
+  const rollSrc = readSrc('src/nghiep-vu/cham-keo-xuong.ts');
   check(
     'B4d. Nhánh kéo riêng ở pointerdown: xương + !shiftKey + không phải chuột ở chế độ Xoay',
-    src.includes("hitAsset?.geometry.proceduralArchetype === 'skeleton'") &&
+    src.includes('isSkeletonRollDragGesture({') &&
       src.includes('activeSkeletonDragRef.current = {') &&
-      src.includes("!(e.pointerType === 'mouse' && toolModeRef.current === 'rotate')"),
+      rollSrc.includes("input.archetype === 'skeleton'") &&
+      rollSrc.includes('!input.shiftKey') &&
+      rollSrc.includes("input.toolMode === 'rotate'"),
   );
 }
 
@@ -550,11 +556,14 @@ function testPlacementHelpers(): void {
     `tìm 0,4 m → (${near[0]}, ${near[2]})`,
   );
   // App.tsx: đặt bằng nút cũng qua resolveSpawnPosition (không chỉ kéo-thả).
+  // SỬA VÒNG 6: vị trí xin đổi từ xoắn ốc quanh tâm bàn sang ô lưới
+  // rải khắp bàn (computeBenchGridCell) — xoắn ốc cũ là lý do 4 món
+  // vẫn chụm giữa bàn ở Preview vòng 5 dù đã qua resolveSpawnPosition.
   const appSrc = readSrc('src/App.tsx');
   check(
-    'C4d. App.tsx rải cả đường đặt bằng nút (tìm xa 0,8 m khi không có customPosM)',
+    'C4d. App.tsx rải cả đường đặt bằng nút (lưới khắp bàn + tìm xa 0,8 m khi không có customPosM)',
     appSrc.includes('customPosM ? 0.4 : 0.8') &&
-      appSrc.includes('ĐẶT BẰNG NÚT cũng rải'),
+      appSrc.includes('computeBenchGridCell(idx)'),
   );
   check(
     'C4e. App.tsx dùng offset theo lô (computeNaClSpawnOffset) thay vì placedCount stale',
@@ -604,10 +613,14 @@ function testFloorOutletLid(): void {
     src.includes("new THREE.BoxGeometry(0.12, 0.008, 0.12)") &&
       src.includes("fillText('SINOAMIGO'"),
   );
+  // SỬA VÒNG 6: nền đậm thêm (#9aa2ab, sọc tương phản mạnh hơn) + vân
+  // dùng chung cho cả mặt dưới nắp (mở nắp vẫn đọc là inox — lỗi
+  // Preview vòng 5 là do người kiểm tra thấy mặt dưới trơn khi nắp mở).
   check(
-    'E2. Vân inox nền đậm (#a8adb5, sọc tương phản mạnh) để nhìn xa vẫn đọc là kim loại',
-    src.includes("ctx.fillStyle = '#a8adb5'") &&
-      src.includes('rgba(70,80,94,0.16)'),
+    'E2. Vân inox nền đậm (#9aa2ab, sọc tương phản mạnh) để nhìn xa vẫn đọc là kim loại',
+    src.includes("ctx.fillStyle = '#9aa2ab'") &&
+      src.includes('rgba(60,70,84,0.28)') &&
+      src.includes('lidBottom'),
   );
   check(
     'E3. Ổ đặt ở (0.30, 0, 0.28) — trước bàn, đúng vị trí vật trắng trong Preview',
@@ -621,14 +634,20 @@ function testFloorOutletLid(): void {
 function testLabelClickNoCameraJump(): void {
   console.log('F. Bấm nhãn không làm camera nhảy:');
   const src = readSrc('src/phong-lab-3d/khung-nhin-phong-lab-3d.tsx');
+  // SỬA VÒNG 6: cờ chặn giờ gắn theo instanceId + chỉ đặt khi lựa chọn
+  // thực sự đổi (xem bay-camera-toi-dung-cu.ts) — cờ boolean cũ bị kẹt
+  // khi bấm nhãn vào món đang chọn, chặn luôn cú bay của lần chọn sau.
   check(
-    'F1. onClick nhãn đặt cờ suppressCameraFlyRef trước khi chọn',
-    src.includes('suppressCameraFlyRef.current = true;') &&
+    'F1. onClick nhãn đặt cờ suppressCameraFlyRef (gắn instanceId, chỉ khi đổi chọn) trước khi chọn',
+    src.includes('shouldSetCameraFlySuppress({') &&
+      src.includes('suppressCameraFlyRef.current = {') &&
+      src.includes('instanceId: lbl.instanceId') &&
       src.includes('onSelectInstance(lbl.instanceId);'),
   );
   check(
     'F2. Effect activeInstance đọc + dọn cờ, bỏ qua cú bay khi bấm nhãn',
-    src.includes('const suppressFly = suppressCameraFlyRef.current;') &&
+    src.includes('isCameraFlySuppressed(') &&
+      src.includes('suppressCameraFlyRef.current = null') &&
       src.includes('focusCamera: !suppressFly && skeletonTapRef.current === null') &&
       src.includes('exitSkeletonObserve({ flyCamera: !suppressFly })'),
   );

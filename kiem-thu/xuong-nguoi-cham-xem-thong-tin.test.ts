@@ -266,19 +266,22 @@ function testFloorClamp(): void {
     approx(fromLeft.x, -2.23, 0.001) && approx(fromLeft.z, 1.0, 0.001),
     `got=(${fromLeft.x}, ${fromLeft.z})`,
   );
-  // Kéo vào từ phía SAU (đang đứng z = -1,0): dừng ở mép sau.
+  // Kéo vào từ phía SAU (đang đứng z = -1,0): dải sau bàn giờ BỊ CẤM
+  // (sửa vòng 6 — xương lăn vào đó thì bị bàn + tủ kính che khuất),
+  // nên không dừng ở mép sau nữa mà đẩy ra mép bên gần nhất (x ≈
+  // -2,23, trái thắng khi hòa vì xét trái trước).
   const fromBack = clampSkeletonFloorPosition(0, 1.0, 0, -1.0);
   check(
-    'D3. Kéo vào bàn từ phía sau → dừng ở mép sau (z ≈ -0,33)',
-    approx(fromBack.z, -0.33, 0.001),
+    'D3. Kéo vào bàn từ phía sau (dải sau bàn bị cấm) → đẩy ra mép trái (x ≈ -2,23)',
+    approx(fromBack.x, -2.23, 0.001) && approx(fromBack.z, 1.0, 0.001),
     `got=(${fromBack.x}, ${fromBack.z})`,
   );
-  // Không truyền vị trí trước (đặt mới): giữ hành vi cũ (cạnh gần nhất
-  // với vị trí kéo — ở giữa bàn thì mép sau gần hơn).
+  // Không truyền vị trí trước (đặt mới): đẩy ra mép trước (z ≈ 2,43)
+  // — mép sau không còn là lựa chọn vì dải sau bàn bị cấm.
   const noPrev = clampSkeletonFloorPosition(0, 1.0);
   check(
-    'D4. Không có vị trí trước → giữ hành vi cũ (mép sau, z ≈ -0,33)',
-    approx(noPrev.z, -0.33, 0.001),
+    'D4. Không có vị trí trước → đẩy ra mép trước (z ≈ 2,43)',
+    approx(noPrev.z, 2.43, 0.001) && approx(noPrev.x, 0, 0.001),
     `got=(${noPrev.x}, ${noPrev.z})`,
   );
   // Kéo liên tục từ trước bàn vào giữa bàn: mỗi bước kẹp chỉ dịch tối

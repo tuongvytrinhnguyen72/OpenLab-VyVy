@@ -2195,12 +2195,20 @@ function createFloorOutletLidTexture(): THREE.CanvasTexture {
   // (#a8adb5) + sọc tương phản mạnh hơn để nắp đọc rõ là TẤM INOX
   // (đạo cụ có chủ ý — ổ điện âm sàn mặc định theo yêu cầu của Tran),
   // không nhầm với giấy. Chữ SINOAMIGO khắc chìm giữ nguyên.
-  ctx.fillStyle = '#a8adb5';
+  // SỬA VÒNG 6 (lỗi Preview vòng 5 — nắp VẪN nhìn như tờ giấy):
+  // truy vết cho thấy người kiểm tra thấy 2–3 chấm tối là LỖ Ổ, tức
+  // đang nhìn nắp lúc MỞ (nắp đóng thì mô-đun trắng bị che kín) — lúc
+  // mở, mặt trên của nắp úp xuống sau, camera chỉ thấy MẶT DƯỚI là
+  // thép trơn 0xc9ced4 nên vẫn đọc như tấm trắng; đậm vân mặt trên
+  // không cứu được. Nền đậm thêm (#9aa2ab) + sọc mạnh hơn nữa, và
+  // texture này dùng CHUNG cho cả mặt dưới của nắp (xem lidBottom
+  // trong buildFloorOutletGroup) để nắp mở ra cũng đọc rõ là inox.
+  ctx.fillStyle = '#9aa2ab';
   ctx.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 340; i++) {
     const y = (i * 1.51) % 512;
     ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(70,80,94,0.16)';
+      i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(60,70,84,0.28)';
     ctx.fillRect(0, y, 512, 1 + (i % 2));
   }
   // Viền trong của nắp (đường lõm quanh mép)
@@ -2471,18 +2479,40 @@ export function buildFloorOutletGroup(): FloorOutletBuild {
   lid.receiveShadow = true;
   lidPivot.add(lid);
 
-  // Mặt nắp: vân phay xước + chữ SINOAMIGO khắc chìm + tab bật/mũi tên
+  // Mặt nắp: vân phay xước + chữ SINOAMIGO khắc chìm + tab bật/mũi tên.
+  // Một texture dùng chung cho cả mặt trên lẫn mặt dưới (xem lidBottom
+  // bên dưới) để nắp đóng hay mở đều đọc rõ là TẤM INOX — sửa vòng 6.
+  const lidTexture = createFloorOutletLidTexture();
   const lidTop = new THREE.Mesh(
     new THREE.PlaneGeometry(0.118, 0.118),
     new THREE.MeshStandardMaterial({
-      map: createFloorOutletLidTexture(),
+      map: lidTexture,
       roughness: 0.32,
       metalness: 0.85,
     }),
   );
+  lidTop.name = 'FloorOutletLidTop';
   lidTop.rotation.x = -Math.PI / 2;
   lidTop.position.set(0, 0.0046, 0.06);
   lidPivot.add(lidTop);
+
+  // Mặt dưới nắp (SỬA VÒNG 6 — lỗi Preview vòng 5: nắp mở ra vẫn nhìn
+  // như tờ giấy trắng vì mặt dưới chỉ là thép trơn): cùng vân inox +
+  // chữ SINOAMIGO như mặt trên. Khi mở nắp (bản lề xoay −1,85 rad),
+  // mặt trên úp xuống sau còn mặt dưới ngửa lên trước, camera thấy rõ
+  // vân kim loại thay vì một tấm trơn.
+  const lidBottom = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.118, 0.118),
+    new THREE.MeshStandardMaterial({
+      map: lidTexture,
+      roughness: 0.32,
+      metalness: 0.85,
+    }),
+  );
+  lidBottom.name = 'FloorOutletLidBottom';
+  lidBottom.rotation.x = Math.PI / 2;
+  lidBottom.position.set(0, -0.0046, 0.06);
+  lidPivot.add(lidBottom);
 
   // Tab bật nhỏ ở mép trước nắp (nổi lên 2 mm để bấm)
   const lidTab = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.002, 0.014), steelMat);

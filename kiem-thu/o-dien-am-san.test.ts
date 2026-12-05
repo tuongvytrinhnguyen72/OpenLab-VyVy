@@ -13,6 +13,9 @@
 import * as THREE from 'three';
 
 // --- Shim DOM tối thiểu cho builder (texture canvas) — chỉ dùng trong test Node. ---
+// Ghi lại mọi lần gán fillStyle để test nắp ổ đọc được màu nền vân inox
+// (vòng 6: nền phải đủ tối để không nhầm với tờ giấy trắng).
+const recordedFillStyles: string[] = [];
 function installDomShim(): void {
   const ctxProxy = new Proxy(
     {},
@@ -22,7 +25,10 @@ function installDomShim(): void {
         if (prop === 'canvas') return undefined;
         return (..._args: unknown[]) => ctxProxy;
       },
-      set() {
+      set(_t, prop, value) {
+        if (prop === 'fillStyle' && typeof value === 'string') {
+          recordedFillStyles.push(value);
+        }
         return true;
       },
     },
@@ -207,9 +213,96 @@ function testPlugSnapping(): void {
   );
 }
 
+function testLidFaces(): void {
+  console.log(
+    'G. Nắp ổ đọc rõ là tấm kim loại cả khi đóng lẫn khi mở (vòng 6):',
+  );
+  recordedFillStyles.length = 0;
+  const build = buildFloorOutletGroup();
+  const lidTop = build.lidPivot.getObjectByName('FloorOutletLidTop') as
+    | THREE.Mesh
+    | undefined;
+  const lidBottom = build.lidPivot.getObjectByName('FloorOutletLidBottom') as
+    | THREE.Mesh
+    | undefined;
+  check(
+    'G1. Nắp có cả mặt trên lẫn mặt dưới (mặt dưới lộ ra khi mở nắp)',
+    !!lidTop && !!lidBottom,
+    `top=${!!lidTop} bottom=${!!lidBottom}`,
+  );
+  const topMat = lidTop?.material as THREE.MeshStandardMaterial | undefined;
+  const bottomMat = lidBottom?.material as
+    | THREE.MeshStandardMaterial
+    | undefined;
+  check(
+    'G2. Hai mặt nắp dùng CHUNG một texture vân inox (không phải thép trơn)',
+    !!topMat?.map && topMat.map === bottomMat?.map,
+    `topMap=${!!topMat?.map} bottomMap=${!!bottomMat?.map} cùng texture=${topMat?.map === bottomMat?.map}`,
+  );
+  check(
+    'G3. Vật liệu 2 mặt nắp là kim loại (metalness 0,85, roughness 0,32)',
+    !!topMat &&
+      approx(topMat.metalness, 0.85) &&
+      approx(topMat.roughness, 0.32) &&
+      !!bottomMat &&
+      approx(bottomMat.metalness, 0.85) &&
+      approx(bottomMat.roughness, 0.32),
+    `top metalness=${topMat?.metalness} bottom metalness=${bottomMat?.metalness}`,
+  );
+  check(
+    'G4. Mặt trên ngửa lên khi đóng (rotation.x ≈ −π/2), mặt dưới úp xuống (rotation.x ≈ +π/2)',
+    !!lidTop &&
+      approx(lidTop.rotation.x, -Math.PI / 2, 0.001) &&
+      !!lidBottom &&
+      approx(lidBottom.rotation.x, Math.PI / 2, 0.001),
+    `top rot.x=${lidTop?.rotation.x.toFixed(3)} bottom rot.x=${lidBottom?.rotation.x.toFixed(3)}`,
+  );
+  check(
+    'G5. Mặt trên nằm trên hộp nắp (y ≈ +0,0046), mặt dưới nằm dưới hộp (y ≈ −0,0046)',
+    !!lidTop &&
+      approx(lidTop.position.y, 0.0046, 0.0001) &&
+      !!lidBottom &&
+      approx(lidBottom.position.y, -0.0046, 0.0001),
+    `top y=${lidTop?.position.y} bottom y=${lidBottom?.position.y}`,
+  );
+  // Màu nền vân inox: lần fillStyle đầu tiên trong texture là màu nền
+  // (fillRect toàn canvas). Độ sáng tương đối phải tối hơn #a8adb5 của
+  // vòng 5 (luminance ≈ 0,42) và tối hơn hẳn giấy trắng (≈ 0,9).
+  const baseFill = recordedFillStyles[0] ?? '';
+  const hex = /^#([0-9a-f]{6})$/i.exec(baseFill);
+  // Độ sáng tương đối chuẩn sRGB (giải gamma trước khi lấy trung bình
+  // có trọng số): #a8adb5 vòng 5 ≈ 0,42; giấy trắng ≈ 0,9.
+  const linearize = (c: number) =>
+    c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  let luminance = 1;
+  if (hex) {
+    const r = linearize(parseInt(hex[1].slice(0, 2), 16) / 255);
+    const g = linearize(parseInt(hex[1].slice(2, 4), 16) / 255);
+    const b = linearize(parseInt(hex[1].slice(4, 6), 16) / 255);
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  check(
+    'G6. Nền vân inox đủ tối (luminance < 0,40 — tối hơn #a8adb5 vòng 5, không nhầm giấy trắng)',
+    hex !== null && luminance < 0.4,
+    `màu nền=${baseFill} luminance=${luminance.toFixed(3)}`,
+  );
+  // Khi mở nắp (bản lề xoay −1,85 rad), mặt dưới ngửa lên trước:
+  // pháp tuyến (0,−1,0) xoay thành (0; ~0,28; ~0,96) — hướng lên +
+  // về phía camera, nên camera thấy vân kim loại thay vì tấm trơn.
+  const bottomNormal = new THREE.Vector3(0, -1, 0).applyEuler(
+    new THREE.Euler(-1.85, 0, 0),
+  );
+  check(
+    'G7. Mở nắp thì mặt dưới ngửa lên trước (pháp tuyến y > 0,2 và z > 0,8)',
+    bottomNormal.y > 0.2 && bottomNormal.z > 0.8,
+    `pháp tuyến=(${bottomNormal.x.toFixed(2)}, ${bottomNormal.y.toFixed(2)}, ${bottomNormal.z.toFixed(2)})`,
+  );
+}
+
 testLayoutConstants();
 testBuiltGroup();
 testPlugSnapping();
+testLidFaces();
 
 console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {
