@@ -21,6 +21,11 @@
  *     các thuộc tính khác của scene giữ nguyên.
  *  D. Ẩn mẩu giấy pH (OL3D-EQP-PHP-0002) khỏi danh sách chọn nhưng entry +
  *     node nơ-ron + model sinh mẩu khi xé giấy vẫn còn nguyên.
+ *  E. Rải vị trí đặt khi thả nhiều món khác loại về cùng 1 điểm (sửa lỗi
+ *     phụ Preview vòng 3, 05/12/2026: 4 món khác loại thả về tâm bàn
+ *     chồng đúng 1 chỗ vì trước đây chỉ tránh trùng CÙNG LOẠI — giờ
+ *     App.tsx truyền tất cả món trên bàn với khoảng cách tối thiểu
+ *     0,16 m nên 4 món rải ra 4 chỗ khác nhau, nhãn không chồng chéo).
  */
 
 // --- Shim DOM tối thiểu cho builder (texture canvas) — chỉ dùng trong test Node. ---
@@ -287,10 +292,53 @@ function testHidePhStrip(): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// E. Rải vị trí khi thả nhiều món KHÁC LOẠI về cùng 1 điểm (tâm bàn)
+// ---------------------------------------------------------------------------
+function testSpawnSpread(): void {
+  console.log('E. Rải vị trí đặt — 4 món khác loại thả về cùng tâm bàn:');
+  // Mô phỏng đúng App.tsx sau sửa: mỗi lần thả truyền TẤT CẢ món đã có
+  // trên bàn vào `occupied` với khoảng cách tối thiểu 0,16 m.
+  const drop: SpawnPosition = [0, 0, 0];
+  const placed: SpawnPosition[] = [];
+  for (let i = 0; i < 4; i++) {
+    placed.push(resolveSpawnPosition(drop, placed, 0.16));
+  }
+  let minPair = Infinity;
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      minPair = Math.min(minPair, distXZ(placed[i], placed[j]));
+    }
+  }
+  check(
+    'E1. 4 món khác loại thả về cùng điểm → 4 vị trí khác nhau, cách nhau ≥ 0,16 m',
+    minPair >= 0.16,
+    `vị trí: ${placed.map((p) => `(${p[0]}, ${p[2]})`).join(' ')} — cặp gần nhất ${minPair.toFixed(3)} m`,
+  );
+  check(
+    'E2. Cả 4 vị trí đều trong giới hạn bàn (x ≤ 1,65 m, z ≤ 0,675 m)',
+    placed.every((p) => Math.abs(p[0]) <= 1.65 && Math.abs(p[2]) <= 0.675),
+  );
+  // Cùng loại giữ hành vi cũ (mặc định 0,05 m): món thứ 2 cách món 1
+  // 0,08 m là đủ, không bị đẩy xa 0,16 m.
+  const firstSame = resolveSpawnPosition(drop, []);
+  const secondSame = resolveSpawnPosition(drop, [firstSame]);
+  check(
+    'E3. Cùng loại giữ mặc định 0,05 m (món 2 cách món 1 đúng 0,08 m)',
+    approx(distXZ(secondSame, firstSame), 0.08, 0.001),
+    `cách ${distXZ(secondSame, firstSame).toFixed(3)} m`,
+  );
+}
+
+function approx(a: number, b: number, eps = 1e-6): boolean {
+  return Math.abs(a - b) <= eps;
+}
+
 testReadDroppedAssetId();
 testDragFailItems();
 testEmptyBenchReset();
 testHidePhStrip();
+testSpawnSpread();
 
 console.log(`\n${checks - failures}/${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {

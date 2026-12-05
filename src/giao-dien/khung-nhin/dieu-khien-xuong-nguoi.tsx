@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -50,6 +50,17 @@ export interface SkeletonControlsProps {
   onReattachRegion: (id: string) => void;
   /** Lắp lại tất cả xương đã tháo. */
   onReassembleAll: () => void;
+  /**
+   * Dạng GỌN (compact): chỉ hiện thẻ tên + chức năng của vùng đang chọn,
+   * không hiện ô tìm kiếm / lọc / danh sách vùng để bảng không che mất
+   * bộ xương 3D khi bấm từng khúc xương (sửa lỗi phụ Preview vòng 3,
+   * 05/12/2026: mỗi lần bấm xương bảng tự bung rộng che khuất xương,
+   * phải bấm "Thu gọn" mới bấm được khúc tiếp). Người dùng muốn xem
+   * rộng thì bấm nút "Mở rộng" → `onExpand`.
+   */
+  compact?: boolean;
+  /** Mở bảng sang dạng đầy đủ (sheet 'detail'). */
+  onExpand?: () => void;
 }
 
 const FILTERS: SkeletonFilter[] = ['all', 'head', 'trunk', 'upper', 'lower'];
@@ -70,9 +81,19 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
   onDetachRegion,
   onReattachRegion,
   onReassembleAll,
+  compact = false,
+  onExpand,
 }) => {
   const [searchText, setSearchText] = useState('');
   const [collapsed, setCollapsed] = useState(false);
+
+  // Bấm sang khúc xương khác thì bảng LUÔN mở lại để hiện thẻ tên +
+  // chức năng của khúc mới — trước đây trạng thái thu gọn còn giữ từ
+  // lần bấm trước nên bấm khúc mới chỉ thấy mỗi tiêu đề, tưởng như
+  // bấm không có tác dụng (sửa cùng lỗi phụ Preview vòng 3).
+  useEffect(() => {
+    setCollapsed(false);
+  }, [selectedRegionId]);
 
   const selectedRegion = getSkeletonRegion(selectedRegionId);
   const isSelectedDetached =
@@ -97,6 +118,107 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
     setSearchText('');
     onSelectRegion(region.id);
   };
+
+  // Thẻ thông tin: vùng đang chọn (tên + chức năng), hoặc tổng quan hệ xương.
+  // Dùng chung cho dạng đầy đủ và dạng GỌN (compact) — xem dưới return.
+  const infoCard = (
+    <>
+      {/* Thẻ thông tin: vùng đang chọn, hoặc tổng quan hệ xương */}
+      {selectedRegion ? (
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-sm font-semibold text-amber-200">
+            {selectedRegion.nameVi}
+          </div>
+          <div className="text-xs italic text-slate-400">
+            {selectedRegion.nameEn}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSelectRegion(null)}
+          className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-200"
+          title="Đóng thẻ vùng xương này"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1">
+        <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+          {SKELETON_GROUP_LABELS[selectedRegion.group]}
+        </span>
+        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+          {SKELETON_BONE_TYPE_LABELS[selectedRegion.boneType]}
+        </span>
+        <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-300">
+          {SKELETON_JOINT_LABELS[selectedRegion.joint]}
+        </span>
+        <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+          {selectedRegion.countText}
+        </span>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-slate-200">
+        {selectedRegion.func}
+      </p>
+      {isSelectedDetached ? (
+        <button
+          type="button"
+          onClick={() => onReattachRegion(selectedRegion.id)}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+          title="Lắp xương này trở lại đúng ổ cắm của nó"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Lắp lại xương này
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onDetachRegion(selectedRegion.id)}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+          title="Tháo xương này ra khỏi bộ xương để xem riêng mọi mặt (bóng mờ ở lại ổ cắm)"
+        >
+          <Ungroup className="h-3.5 w-3.5" />
+          Tháo xương này ra
+        </button>
+      )}
+    </div>
+  ) : (
+    <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-2.5">
+      <div className="text-sm font-semibold text-slate-100">
+        Hệ xương người — {SKELETON_OVERVIEW.totalBones} xương
+      </div>
+      <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-slate-300">
+        {SKELETON_OVERVIEW.parts.map((p) => (
+          <button
+            key={p.group}
+            type="button"
+            onClick={() => onFilterChange(p.group)}
+            className="rounded-md bg-slate-700/50 px-2 py-1 text-left hover:bg-slate-700"
+            title={`Lọc xem ${p.label}`}
+          >
+            <span className="font-medium">{p.label}</span>
+            <span className="text-slate-400"> · {p.count} xương</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 space-y-1 text-[11px] leading-snug text-slate-300">
+        <div className="font-medium text-slate-200">
+          5 chức năng chung:
+        </div>
+        {SKELETON_OVERVIEW.functions.map((f) => (
+          <div key={f.title}>
+            <span className="font-medium text-amber-300">
+              {f.title}:
+            </span>{' '}
+            {f.text}
+          </div>
+        ))}
+      </div>
+    </div>
+  )}
+    </>
+  );
 
   return (
     <div className="space-y-3 rounded-xl border border-slate-700/60 bg-slate-900/80 p-3 text-slate-100 shadow-lg">
@@ -126,9 +248,28 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
         </button>
       </div>
 
-      {!collapsed && (
+      {/* Dạng GỌN (compact): chỉ tiêu đề + thẻ tên/chức năng + nút mở
+          rộng — bảng thấp, không che mất bộ xương 3D để bấm được khúc
+          tiếp ngay (sửa lỗi phụ Preview vòng 3, 05/12/2026). */}
+      {!collapsed && compact ? (
         <>
-          {/* Ô tìm kiếm xương bằng tiếng Việt */}
+          {infoCard}
+          {onExpand && (
+            <button
+              type="button"
+              onClick={onExpand}
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+              title="Mở bảng đầy đủ: tìm kiếm, lọc, xoay 360°, tháo rời"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+              Mở rộng: tìm kiếm · lọc · xoay 360°
+            </button>
+          )}
+        </>
+      ) : (
+        !collapsed && (
+          <>
+            {/* Ô tìm kiếm xương bằng tiếng Việt */}
           <div>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -227,100 +368,7 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
             ))}
           </div>
 
-          {/* Thẻ thông tin: vùng đang chọn, hoặc tổng quan hệ xương */}
-          {selectedRegion ? (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-sm font-semibold text-amber-200">
-                    {selectedRegion.nameVi}
-                  </div>
-                  <div className="text-xs italic text-slate-400">
-                    {selectedRegion.nameEn}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onSelectRegion(null)}
-                  className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-200"
-                  title="Đóng thẻ vùng xương này"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1">
-                <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">
-                  {SKELETON_GROUP_LABELS[selectedRegion.group]}
-                </span>
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                  {SKELETON_BONE_TYPE_LABELS[selectedRegion.boneType]}
-                </span>
-                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-300">
-                  {SKELETON_JOINT_LABELS[selectedRegion.joint]}
-                </span>
-                <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                  {selectedRegion.countText}
-                </span>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-200">
-                {selectedRegion.func}
-              </p>
-              {isSelectedDetached ? (
-                <button
-                  type="button"
-                  onClick={() => onReattachRegion(selectedRegion.id)}
-                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
-                  title="Lắp xương này trở lại đúng ổ cắm của nó"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Lắp lại xương này
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onDetachRegion(selectedRegion.id)}
-                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
-                  title="Tháo xương này ra khỏi bộ xương để xem riêng mọi mặt (bóng mờ ở lại ổ cắm)"
-                >
-                  <Ungroup className="h-3.5 w-3.5" />
-                  Tháo xương này ra
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-2.5">
-              <div className="text-sm font-semibold text-slate-100">
-                Hệ xương người — {SKELETON_OVERVIEW.totalBones} xương
-              </div>
-              <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-slate-300">
-                {SKELETON_OVERVIEW.parts.map((p) => (
-                  <button
-                    key={p.group}
-                    type="button"
-                    onClick={() => onFilterChange(p.group)}
-                    className="rounded-md bg-slate-700/50 px-2 py-1 text-left hover:bg-slate-700"
-                    title={`Lọc xem ${p.label}`}
-                  >
-                    <span className="font-medium">{p.label}</span>
-                    <span className="text-slate-400"> · {p.count} xương</span>
-                  </button>
-                ))}
-              </div>
-              <div className="mt-2 space-y-1 text-[11px] leading-snug text-slate-300">
-                <div className="font-medium text-slate-200">
-                  5 chức năng chung:
-                </div>
-                {SKELETON_OVERVIEW.functions.map((f) => (
-                  <div key={f.title}>
-                    <span className="font-medium text-amber-300">
-                      {f.title}:
-                    </span>{' '}
-                    {f.text}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {infoCard}
 
           {/* Danh sách vùng xương theo bộ lọc (bấm để focus + mở thẻ) */}
           <div className="space-y-1">
@@ -404,10 +452,11 @@ export const SkeletonControls: React.FC<SkeletonControlsProps> = ({
           <div className="text-[10px] leading-snug text-slate-500">
             Bấm đúp vào xương để tháo rời · Kéo xương đã tháo về gần bóng mờ
             để lắp lại · Kéo vòng xanh quanh chân đế để xoay xương quanh trục
-            đứng · Kéo thân bộ xương để lăn chân đế trên sàn · Instance:{' '}
-            {instance.instanceId}
+            đứng · Kéo bộ xương (thân hoặc chân đế) để lăn chân đế trên sàn,
+            không cần giữ Shift · Instance: {instance.instanceId}
           </div>
-        </>
+          </>
+        )
       )}
     </div>
   );

@@ -16,7 +16,7 @@
  *
  * Làm lại kẹp 2026-12-05 (Tran đổi ý, nhờ Muse tự làm lại theo ảnh mẫu
  * kep-dai-nguyen-cay-1.jpg): dài ~15 cm (Inox 304 #D1D5DB), 2 nhánh thép
- * dẹt đối xứng hàn chập + bo tròn đuôi, mở chữ V hở ~2,6 cm ở đầu mũi lúc
+ * dẹt đối xứng hàn chập + bo tròn đuôi, mở chữ V hở ~4,0 cm ở đầu mũi lúc
  * nghỉ (sửa lỗi Preview vòng 2 05/12/2026: kẹp ở tỉ lệ bàn vẫn nhìn như 1
  * thanh mỏng — nhánh rộng 8 mm + dày 5 mm + góc mở 0,09 rad để nhìn rõ 2
  * nhánh riêng, vân khía là gờ nổi thật 5 gờ/nhánh (2 mm), răng cưa to
@@ -72,6 +72,7 @@ import {
   stepVesselNaH2OAnimation,
   syncVesselSolidAndReactionFx,
 } from '../src/phong-lab-3d/hoa-chat/chai-3d';
+import { getDefaultCameraView } from '../src/phong-lab-3d/goc-nhin-mac-dinh';
 import { isPreciselyPickableHit } from '../src/phong-lab-3d/chon-thiet-bi';
 import {
   findTongsNearbyAction,
@@ -208,7 +209,7 @@ function testTongsModel(): void {
       approx(branchB.position.x, -0.072, 0.001),
   );
   check(
-    'A8. Lúc nghỉ 2 nhánh mở chữ V ∓0,09 rad (hở ~2,6 cm ở đầu mũi)',
+    'A8. Lúc nghỉ 2 nhánh mở chữ V ∓0,14 rad (hở ~4,0 cm ở đầu mũi)',
     branchA !== undefined &&
       branchB !== undefined &&
       approx(branchA.rotation.y, -TONGS_REST_HALF_ANGLE_RAD, 0.001) &&
@@ -451,7 +452,7 @@ function testTongsRebuildDetails(): void {
     }
   });
   check('F3. Răng cưa ở mặt trong 2 đầu mũi: 6 mấu to 3 mm (3/nhánh)', teeth === 6, `teeth=${teeth}`);
-  // F4: khoảng hở đầu mũi lúc nghỉ ≈ 2,6 cm — và khe hở TRỐNG giữa 2
+  // F4: khoảng hở đầu mũi lúc nghỉ ≈ 4,0 cm — và khe hở TRỐNG giữa 2
   // mép trong đầu mũi (trừ độ rộng đầu mũi 6 mm) còn > 8 mm nên 2 nhánh
   // nhìn tách rõ thành chữ V ở mức zoom bình thường.
   model.updateMatrixWorld(true);
@@ -464,12 +465,80 @@ function testTongsRebuildDetails(): void {
     branchB.localToWorld(tipB);
     const gap = Math.abs(tipA.z - tipB.z);
     check(
-      'F4. Khoảng hở đầu mũi lúc nghỉ ≈ 2,6 cm, khe trống giữa 2 đầu mũi > 8 mm',
-      approx(gap, 0.0259, 0.001) && gap - 0.006 > 0.008,
+      'F4. Khoảng hở đầu mũi lúc nghỉ ≈ 4,0 cm, khe trống giữa 2 đầu mũi > 8 mm',
+      approx(gap, 0.0402, 0.0015) && gap - 0.006 > 0.008,
       `gap=${gap.toFixed(4)} khe trống=${(gap - 0.006).toFixed(4)}`,
     );
   } else {
-    check('F4. Khoảng hở đầu mũi lúc nghỉ ≈ 2,6 cm', false, 'thiếu nhánh');
+    check('F4. Khoảng hở đầu mũi lúc nghỉ ≈ 4,0 cm', false, 'thiếu nhánh');
+  }
+  // F4b (sửa vòng 3, 05/12/2026): đo khe hở bằng PHÉP CHIẾU camera mặc
+  // định (màn ngang 1280×720, FOV 54°) — khe 2,6 cm cũ chỉ chiếu được
+  // 1,44 px nên ở tỉ lệ bàn kẹp vẫn đọc thành 1 dải kim loại. Khe 4,0 cm
+  // mới phải chiếu được ≥ 2,0 px + rãnh tối giữa 2 nhánh phải tồn tại
+  // (màu tối, nằm đúng khe trống) để mắt đọc ra 2 nhánh riêng.
+  {
+    const view = getDefaultCameraView(false);
+    const cam = new THREE.PerspectiveCamera(54, 1280 / 720, 0.02, 40);
+    cam.position.set(view.position[0], view.position[1], view.position[2]);
+    cam.lookAt(view.target[0], view.target[1], view.target[2]);
+    cam.updateMatrixWorld(true);
+    const mBench = buildMetalTongsModel();
+    mBench.position.set(0, 0.82, 0);
+    mBench.updateMatrixWorld(true);
+    const bA = mBench.getObjectByName('tongs_branch_a');
+    const bB = mBench.getObjectByName('tongs_branch_b');
+    let gapPx = -1;
+    if (bA && bB) {
+      const tA = new THREE.Vector3(0.144, 0, 0);
+      const tB = new THREE.Vector3(0.144, 0, 0);
+      bA.localToWorld(tA);
+      bB.localToWorld(tB);
+      const pA = tA.clone().project(cam);
+      const pB = tB.clone().project(cam);
+      gapPx = Math.hypot(
+        (pA.x - pB.x) * 640,
+        (pA.y - pB.y) * 360,
+      );
+    }
+    check(
+      'F4b. Khe 2 đầu mũi chiếu qua camera mặc định ≥ 2,0 px ở 1280×720',
+      gapPx >= 2.0,
+      `gapPx=${gapPx.toFixed(2)}`,
+    );
+    const groove = mBench.getObjectByName('tongs_center_groove');
+    const grooveMat = groove instanceof THREE.Mesh
+      ? (groove.material as THREE.MeshStandardMaterial)
+      : null;
+    check(
+      'F4b. Có rãnh tối giữa 2 nhánh (màu 0x1f2937, hiện khi kẹp mở)',
+      groove !== undefined &&
+        groove.visible === true &&
+        grooveMat !== null &&
+        grooveMat.color.getHex() === 0x1f2937,
+      `groove=${groove?.name ?? '?'} visible=${groove?.visible}`,
+    );
+    // Rãnh khít khe trống: nửa rộng ở đầu mũi (13,5 mm) < mép trong đầu
+    // mũi; khi kẹp khép giữ mẫu thì rãnh ẩn đi (không thành vệt tối
+    // trên mặt kẹp đã khép).
+    const grooveBox = new THREE.Box3();
+    if (groove) grooveBox.setFromObject(groove);
+    const grooveHalfZ = Math.max(
+      Math.abs(grooveBox.min.z),
+      Math.abs(grooveBox.max.z),
+    );
+    const holdGrooveInst = mkInst('kep-groove', [0, 0, 0]);
+    holdGrooveInst.instanceState.naClTongsHolding = true;
+    const mHoldGroove = buildMetalTongsModel();
+    for (let i = 0; i < 120; i++) {
+      stepTongsGripAnimation(mHoldGroove, holdGrooveInst, 0.016);
+    }
+    check(
+      'F4b. Rãnh nằm trong khe trống (nửa rộng ≤ 14 mm) và ẩn khi kẹp khép giữ mẫu',
+      grooveHalfZ <= 0.014 &&
+        mHoldGroove.getObjectByName('tongs_center_groove')?.visible === false,
+      `grooveHalfZ=${grooveHalfZ.toFixed(4)}`,
+    );
   }
   // F5: chống xuyên bàn — hộp nhìn thấy được có đáy y ≈ 0,002.
   const box = new THREE.Box3();
@@ -504,8 +573,8 @@ function testTongsRebuildDetails(): void {
     'F6. Có đủ 4 mẩu đang giữ (natri/kẽm/giấy/dây sắt), ẩn mặc định',
     allHidden,
   );
-  // F7: cơ chế khép/mở — giữ mẫu thì khép về ~0,005 rad, thả thì mở
-  // lại về ~0,0401 rad (pivot đuôi, nội suy mượt).
+  // F7: cơ chế khép/mở — giữ mẫu thì khép về ~0,018 rad, thả thì mở
+  // lại về ~0,14 rad (pivot đuôi, nội suy mượt).
   const holdingInst = mkInst('kep-1', [0, 0, 0]);
   holdingInst.instanceState.naClTongsHolding = true;
   const modelHold = buildMetalTongsModel();
@@ -514,7 +583,7 @@ function testTongsRebuildDetails(): void {
   }
   const closedA = modelHold.getObjectByName('tongs_branch_a');
   check(
-    'F7. Đang giữ mẫu: 2 nhánh khép về ~0,005 rad',
+    'F7. Đang giữ mẫu: 2 nhánh khép về ~0,018 rad',
     closedA !== undefined &&
       approx(Math.abs(closedA.rotation.y), TONGS_CLOSED_HALF_ANGLE_RAD, 0.002),
     `rotY=${closedA?.rotation.y.toFixed(4)}`,
@@ -525,7 +594,7 @@ function testTongsRebuildDetails(): void {
   }
   const openedA = modelHold.getObjectByName('tongs_branch_a');
   check(
-    'F8. Thả mẫu: 2 nhánh đàn hồi mở về ~0,0401 rad',
+    'F8. Thả mẫu: 2 nhánh đàn hồi mở về ~0,14 rad',
     openedA !== undefined &&
       approx(Math.abs(openedA.rotation.y), TONGS_REST_HALF_ANGLE_RAD, 0.002),
     `rotY=${openedA?.rotation.y.toFixed(4)}`,
@@ -556,6 +625,60 @@ function testTongsRebuildDetails(): void {
     mNa.getObjectByName('tongs_sodium')?.visible === true &&
       mNa.getObjectByName('tongs_zinc')?.visible === false,
   );
+  // F11 (sửa vòng 3, 05/12/2026 — lỗi quan trọng nhất): mẩu natri đang
+  // giữ phải HIỆN RÕ trên đầu kẹp — to (12×8×12 mm), màu bạc mặt cắt
+  // mới 0xf2f5f7 (khác hẳn inox #D1D5DB), lòi qua khỏi đầu mũi và nhô
+  // lên trên mặt nhánh khi kẹp đã khép. Mẩu cũ 11,2×5,3×6,8 mm màu
+  // inox nằm lọt thỏm giữa 2 đầu mũi khép nên phóng to cũng không thấy.
+  {
+    const piece = mNa.getObjectByName('tongs_sodium');
+    const pieceMesh = piece instanceof THREE.Mesh ? piece : null;
+    const geo = pieceMesh?.geometry as THREE.BoxGeometry | undefined;
+    const mat = pieceMesh?.material as
+      | THREE.MeshStandardMaterial
+      | undefined;
+    check(
+      'F11. Mẩu natri đang giữ: hộp 12×8×12 mm, màu bạc mặt cắt mới 0xf2f5f7',
+      geo !== undefined &&
+        approx(geo.parameters.width, 0.012, 0.0005) &&
+        approx(geo.parameters.height, 0.008, 0.0005) &&
+        approx(geo.parameters.depth, 0.012, 0.0005) &&
+        mat !== undefined &&
+        mat.color.getHex() === 0xf2f5f7,
+      `geo=${geo?.parameters.width}x${geo?.parameters.height}x${geo?.parameters.depth} color=${mat?.color.getHexString()}`,
+    );
+    // Kẹp khép (đang giữ) mà mẩu vẫn lòi ra: hộp bao của mẩu vượt qua
+    // đầu mũi (x > 0,072) và cao hơn mặt trên nhánh (y > 0,0075).
+    const holdClosed = mkInst('kep-4', [0, 0, 0]);
+    holdClosed.instanceState.naClTongsHolding = true;
+    const mClosed = buildMetalTongsModel();
+    for (let i = 0; i < 120; i++) {
+      stepTongsGripAnimation(mClosed, holdClosed, 0.016);
+    }
+    applyNaClToolState(mClosed, holdClosed);
+    const pieceBox = new THREE.Box3();
+    const pieceClosed = mClosed.getObjectByName('tongs_sodium');
+    if (pieceClosed) pieceBox.setFromObject(pieceClosed);
+    const barBox = new THREE.Box3();
+    const barClosed = mClosed.getObjectByName('tongs_branch_a');
+    if (barClosed) {
+      // Hộp của riêng thanh nhánh (không tính vân/răng): lấy mesh hộp dài 0,116.
+      barClosed.traverse((o) => {
+        if (
+          o instanceof THREE.Mesh &&
+          o.geometry instanceof THREE.BoxGeometry &&
+          approx(o.geometry.parameters.width, 0.116, 0.001)
+        ) {
+          barBox.expandByObject(o);
+        }
+      });
+    }
+    check(
+      'F11. Kẹp khép giữ natri: mẩu lòi qua đầu mũi (x > 0,072) và nhô trên mặt nhánh',
+      pieceBox.max.x > 0.072 && pieceBox.max.y > barBox.max.y,
+      `pieceMax=(${pieceBox.max.x.toFixed(4)}, ${pieceBox.max.y.toFixed(4)}) barTopY=${barBox.max.y.toFixed(4)}`,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

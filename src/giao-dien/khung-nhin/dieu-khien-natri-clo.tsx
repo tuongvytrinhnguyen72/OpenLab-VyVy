@@ -508,9 +508,15 @@ export const NaClControls: React.FC<NaClControlsProps> = ({
       </details>
 
       {/* Trạng thái lọ natri / bình clo liên quan (để biết đang ở đâu) */}
+      {/* SỬA (lỗi phụ Preview vòng 3, 05/12/2026): panel lọ natri mà
+          ghi "Bình khí clo đang ở bước X/8" là sai tên thí nghiệm đang
+          làm — lọ natri thì ghi "Lọ natri · Thí nghiệm Na + Cl₂". */}
       {kind !== 'chlorine-flask' && flaskInstance && (
         <p className="text-xs text-slate-400">
-          Bình khí clo đang ở bước {Math.min(expState.stepIndex + 1, 8)}/8
+          {kind === 'sodium-bottle'
+            ? 'Lọ natri · Thí nghiệm Na + Cl₂ đang ở bước '
+            : 'Bình khí clo đang ở bước '}
+          {Math.min(expState.stepIndex + 1, 8)}/8
           {expState.reactionRunning ? ' — phản ứng đang cháy!' : ''}
           {expState.reactionDone ? ' — phản ứng đã xong.' : ''}
         </p>

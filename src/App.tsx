@@ -1515,8 +1515,17 @@ export default function App() {
           finalPosX = clamped.x;
           finalPosZ = clamped.z;
         } else if (customPosM) {
-          const occupiedSameAsset = prev.instances
-            .filter((i) => i.visible && i.assetId === asset.assetId)
+          // SỬA (lỗi phụ Preview vòng 3, 05/12/2026): trước đây chỉ
+          // tránh trùng CÙNG LOẠI nên 4 món KHÁC LOẠI thả về cùng tâm
+          // bàn (raycast trượt) vẫn chồng đúng 1 chỗ, nhãn chồng chéo.
+          // Giờ tránh TẤT CẢ món đang có trên bàn (trừ đồ đứng trên
+          // sàn phòng như bộ xương) với khoảng cách tối thiểu 0,16 m
+          // để món mới rải ra chỗ trống thật sự.
+          const occupiedBench = prev.instances
+            .filter(
+              (i) =>
+                i.visible && i.parentZone !== 'room-floor',
+            )
             .map(
               (i) =>
                 [
@@ -1527,7 +1536,8 @@ export default function App() {
             );
           [finalPosX, , finalPosZ] = resolveSpawnPosition(
             [posX, 0, posZ],
-            occupiedSameAsset,
+            occupiedBench,
+            0.16,
           );
         }
 

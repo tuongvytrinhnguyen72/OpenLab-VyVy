@@ -549,6 +549,10 @@ import {
   skeletonTotalYawDeg360,
 } from '../nghiep-vu/goc-xoay';
 import {
+  computeSkeletonDragTarget,
+  computeSkeletonGrabOffset,
+} from '../nghiep-vu/keo-xuong-nguoi';
+import {
   BENCH_SURFACE_Y,
   DEFAULT_LAB_ROOM_CONFIG,
   DEFAULT_COORDINATE_DISPLAY_SETTINGS,
@@ -5566,6 +5570,24 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
     pointerId: number;
     plane: THREE.Plane;
     grabOffset: THREE.Vector3;
+  } | null>(null);
+  // Kéo lăn BỘ XƯƠNG nguyên khối trên sàn (không cần Shift) — đường kéo
+  // RIÊNG, xem src/nghiep-vu/keo-xuong-nguoi.ts (sửa lỗi Preview vòng 3,
+  // 05/12/2026: đường kéo chung pendingGrab không tạo được khi tia trượt
+  // xương mỏng / offset tính từ giao điểm tia–mặt sàn ở xa sau lưng xương
+  // nên kéo chỉ xoay camera, xương đứng yên hoặc nhảy). Trạng thái này
+  // khác activeSkeletonBoneDragRef (kéo 1 xương ĐÃ THÁO RỜI).
+  const activeSkeletonDragRef = useRef<{
+    instanceId: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    /** Điểm bấm thật trên xương (để tính offset bám tay, vài cm). */
+    grabPoint: THREE.Vector3;
+    /** Vị trí chân đế lúc bắt đầu kéo. */
+    startObjX: number;
+    startObjZ: number;
+    hasMoved: boolean;
   } | null>(null);
   const skeletonLastClickRef = useRef<{
     regionId: string;
@@ -12007,6 +12029,7 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
          */
         const anyPointerDragActive =
           ds.isDragging ||
+          activeSkeletonDragRef.current !== null ||
           activeFrictionDrag !== null ||
           activeRotateRingDrag !== null ||
           activeLaserOpticsDrag !== null ||
@@ -13350,6 +13373,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           if (activeGizmoDrag) {
             draggedInstanceIds.add(activeGizmoDrag.instanceId);
           }
+          // Kéo lăn bộ xương nguyên khối (đường kéo RIÊNG, không qua
+          // pendingGrab/ds): giữ vị trí trực tiếp, không bị settle kéo
+          // ngược về state cũ trong lúc kéo.
+          if (activeSkeletonDragRef.current) {
+            draggedInstanceIds.add(activeSkeletonDragRef.current.instanceId);
+          }
           if (activePascalWeightDrag) {
             draggedInstanceIds.add(activePascalWeightDrag.instanceId);
           }
@@ -13678,10 +13707,47 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                     const ps = draggingEmptyTongsHere
                       ? 1.0 + pulse * 0.1
                       : 0.94 + pulse * 0.08;
-                    pickupRing.scale.set(ps, ps, 1);
+                    // SỬA VÒNG 3: vòng phẳng nằm trong mặt XZ nên nhấp
+                    // nháy phải scale (x, 1, z) — scale (x, y, 1) cũ chỉ
+                    // kéo dài vòng theo 1 trục, không phải nhịp thở.
+                    pickupRing.scale.set(ps, 1, ps);
+                    // Vòng xuyến 3D ôm miệng lọ: cùng nhịp, cùng màu,
+                    // scale đều để giữ hình tròn.
+                    const pickupTorus = obj.getObjectByName(
+                      'na_pickup_torus',
+                    ) as THREE.Mesh | undefined;
+                    if (pickupTorus) {
+                      pickupTorus.visible = true;
+                      const tMat = pickupTorus.material as THREE.MeshBasicMaterial;
+                      tMat.color.setHex(
+                        draggingEmptyTongsHere ? 0xfbbf24 : 0xf59e0b,
+                      );
+                      tMat.opacity = draggingEmptyTongsHere
+                        ? 0.9 + pulse * 0.1
+                        : 0.7 + pulse * 0.3;
+                      pickupTorus.scale.setScalar(ps);
+                    }
+                    // Ẩn vòng chọn XANH LƠ quanh thân lọ trong lúc vòng
+                    // hổ phách hiện — trước đây 2 vòng cùng hiện, người
+                    // kiểm tra chỉ thấy vòng xanh quanh thân và tưởng
+                    // vòng hổ phách không có (lỗi Preview vòng 3).
+                    if (selectionRingRef.current) {
+                      selectionRingRef.current.visible = false;
+                    }
                     needsMoreFrames = true;
                   } else {
                     pickupRing.visible = false;
+                    const pickupTorus = obj.getObjectByName(
+                      'na_pickup_torus',
+                    ) as THREE.Mesh | undefined;
+                    if (pickupTorus) pickupTorus.visible = false;
+                    // Khôi phục vòng chọn xanh nếu lọ này vẫn đang được chọn.
+                    if (
+                      selectionRingRef.current &&
+                      selectedInstanceIdRef.current === inst.instanceId
+                    ) {
+                      selectionRingRef.current.visible = true;
+                    }
                   }
                 }
               } else if (arch === 'metal-tongs') {
@@ -18444,6 +18510,14 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
 
     const cancelActiveOrPendingDrag = () => {
       pendingGrab = null;
+      // Hủy kéo lăn bộ xương nguyên khối (đường kéo RIÊNG): xương nằm yên
+      // tại chỗ đang kéo dở, bật lại orbit để camera không bị kẹt.
+      if (activeSkeletonDragRef.current) {
+        activeSkeletonDragRef.current = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+        requestRender();
+      }
       activeGizmoDrag = null;
       activeRheostatDrag = null;
       // Hủy kéo xương đã tháo rời của bộ xương người (xương nằm yên tại
@@ -20816,6 +20890,42 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                 }
               }
             }
+            // Bộ xương người — kéo LĂN nguyên khối trên sàn KHÔNG cần
+            // Shift (đường kéo RIÊNG, xem keo-xuong-nguoi.ts): bấm + kéo
+            // vào bất kỳ phần nào của bộ xương (thân, chân đế, trục
+            // đứng) thì cả bộ xương lăn theo tay. Lỗi Preview vòng 3
+            // (05/12/2026): đường kéo chung pendingGrab phụ thuộc
+            // toolMode + tia trúng xương mỏng nên có lúc không tạo được,
+            // orbit không tắt, tay kéo chỉ xoay camera; lại thêm
+            // grabOffset tính từ giao điểm tia–mặt sàn ở xa sau lưng
+            // xương nên xương nhảy lệch. Đường riêng này chặn orbit
+            // NGAY ở pointerdown và lấy offset từ ĐIỂM BẤM THẬT trên
+            // xương nên xương nằm đúng dưới tay.
+            // Ngoại lệ: Shift + kéo (hoặc chế độ Xoay bằng chuột) vẫn
+            // đi đường vòng xoay bên dưới — không chặn ở đây.
+            if (
+              hitAsset?.geometry.proceduralArchetype === 'skeleton' &&
+              !e.shiftKey &&
+              !(e.pointerType === 'mouse' && toolModeRef.current === 'rotate')
+            ) {
+              const skelObj = instanceObjectsRef.current.get(hitInstId);
+              if (skelObj && hits.length > 0) {
+                orbit.enabled = false;
+                activeSkeletonDragRef.current = {
+                  instanceId: hitInstId,
+                  pointerId: e.pointerId,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  grabPoint: hits[0].point.clone(),
+                  startObjX: skelObj.position.x,
+                  startObjZ: skelObj.position.z,
+                  hasMoved: false,
+                };
+                renderer.domElement.style.cursor = 'grabbing';
+                requestRender();
+                return;
+              }
+            }
             // Bộ xương người: mặt phẳng kéo là mặt sàn (y = 0), không phải
             // mặt bàn — grabOffset tính từ giao điểm với mặt sàn.
             const grabPlane =
@@ -20879,13 +20989,35 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
               // xoay; kéo thân không được di chuyển vật).
               if (e.pointerType === 'touch' || toolModeRef.current !== 'rotate') {
                 orbit.enabled = false;
+                // Bộ xương người: grabOffset tính từ ĐIỂM BẤM THẬT trên
+                // xương (hits[0].point), KHÔNG tính từ giao điểm tia–mặt
+                // sàn — tia bấm xương trên cao cắt mặt sàn ở điểm xa sau
+                // lưng xương cả mét nên offset cũ làm xương nhảy lệch
+                // (sửa lỗi Preview vòng 3, 05/12/2026; xem
+                // keo-xuong-nguoi.ts). Dụng cụ trên bàn giữ cách cũ
+                // (giao điểm với mặt bàn ≈ điểm bấm).
+                const isSkeletonGrab =
+                  hitAsset?.geometry.proceduralArchetype === 'skeleton';
+                const skelOffset =
+                  isSkeletonGrab && hits.length > 0
+                    ? computeSkeletonGrabOffset(
+                        obj.position.x,
+                        obj.position.z,
+                        hits[0].point.x,
+                        hits[0].point.z,
+                      )
+                    : null;
                 pendingGrab = {
                   instanceId: hitInstId,
                   pointerId: e.pointerId,
                   startClientX: e.clientX,
                   startClientY: e.clientY,
-                  grabOffsetX: obj.position.x - _dragIntersect.x,
-                  grabOffsetZ: obj.position.z - _dragIntersect.z,
+                  grabOffsetX: skelOffset
+                    ? skelOffset.offsetX
+                    : obj.position.x - _dragIntersect.x,
+                  grabOffsetZ: skelOffset
+                    ? skelOffset.offsetZ
+                    : obj.position.z - _dragIntersect.z,
                   hitSubAction: detectedSubAction,
                   quickTongsId: isQuickTongsNaPick ? prevSelInst?.instanceId : undefined,
                   hitPascalWeightIdx: detectedPascalWeightIdx,
@@ -22660,6 +22792,61 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
         return;
       }
 
+      // Bộ xương người — kéo lăn nguyên khối trên sàn KHÔNG cần Shift
+      // (đường kéo RIÊNG, xem keo-xuong-nguoi.ts): tay di chuyển ≥ 6 px
+      // thì chân đế lăn theo tia chuột trên mặt sàn, kẹp trong giới hạn
+      // sàn, bánh xe lăn theo quãng đường; thả ra dừng đúng chỗ. Dưới
+      // 6 px thì vẫn là chạm nhẹ → để pointerup bay camera + mở thẻ
+      // thông tin như cũ. Orbit đã tắt từ pointerdown nên camera đứng
+      // yên trong suốt lần kéo.
+      const skelDrag = activeSkeletonDragRef.current;
+      if (skelDrag && skelDrag.pointerId === e.pointerId) {
+        const movedPx = Math.hypot(
+          e.clientX - skelDrag.startClientX,
+          e.clientY - skelDrag.startClientY,
+        );
+        if (movedPx >= 6) {
+          skelDrag.hasMoved = true;
+          const rect = renderer.domElement.getBoundingClientRect();
+          mouseNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          mouseNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(mouseNdc, camera);
+          const floorHit = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(_floorRayPlane, floorHit)) {
+            const obj = instanceObjectsRef.current.get(skelDrag.instanceId);
+            if (obj) {
+              const grabOffset = computeSkeletonGrabOffset(
+                skelDrag.startObjX,
+                skelDrag.startObjZ,
+                skelDrag.grabPoint.x,
+                skelDrag.grabPoint.z,
+              );
+              const target = computeSkeletonDragTarget(
+                floorHit.x,
+                floorHit.z,
+                grabOffset.offsetX,
+                grabOffset.offsetZ,
+                obj.position.x,
+                obj.position.z,
+              );
+              // Bánh xe lăn theo quãng đường chân đế vừa di chuyển.
+              const movedM = Math.hypot(
+                target.x - obj.position.x,
+                target.z - obj.position.z,
+              );
+              if (movedM > 0.0005) {
+                const skelRt = getSkeletonRuntime(obj);
+                if (skelRt) rollSkeletonWheels(skelRt, movedM);
+              }
+              obj.position.x = target.x;
+              obj.position.z = target.z;
+              requestRender();
+            }
+          }
+        }
+        return;
+      }
+
       // Kích hoạt kéo thực sự khi người dùng di chuyển tay >= 6px
       if (
         !ds.isDragging &&
@@ -23607,6 +23794,34 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
           labSoundEngine.play('dock-hover-snap', 0.9);
         }
         setActiveDockHint(null);
+        requestRender();
+      }
+
+      // Kết thúc kéo lăn BỘ XƯƠNG nguyên khối (đường kéo RIÊNG, không cần
+      // Shift): xương dừng đúng chỗ tay thả — commit vị trí chân đế vào
+      // state để vòng settle không kéo ngược về chỗ cũ. Nếu chưa di
+      // chuyển (chạm nhẹ < 6 px) thì không commit, để logic chạm nhẹ ở
+      // trên (skeletonTapRef) bay camera + mở thẻ thông tin.
+      const skelDragUp = activeSkeletonDragRef.current;
+      if (skelDragUp && skelDragUp.pointerId === e.pointerId) {
+        activeSkeletonDragRef.current = null;
+        orbit.enabled = true;
+        renderer.domElement.style.cursor = 'grab';
+        if (skelDragUp.hasMoved) {
+          const skelObj = instanceObjectsRef.current.get(
+            skelDragUp.instanceId,
+          );
+          const skelInst = instancesRef.current.find(
+            (i) => i.instanceId === skelDragUp.instanceId,
+          );
+          if (skelObj && skelInst) {
+            onUpdateTransformRef.current(
+              skelDragUp.instanceId,
+              [skelObj.position.x, SKELETON_POSITION_Y_M, skelObj.position.z],
+              skelInst.transform.rotationRad,
+            );
+          }
+        }
         requestRender();
       }
 
@@ -34257,6 +34472,12 @@ export const LabViewport3D: React.FC<LabViewport3DProps> = ({
                         labelsVisible={skeletonObserve.labelsVisible}
                         filter={skeletonObserve.filter}
                         detachedRegionIds={skeletonDetachedIds}
+                        // SỬA (lỗi phụ Preview vòng 3, 05/12/2026): bấm
+                        // xương thì sheet ở dạng 'compact' — bảng xương
+                        // chỉ hiện thẻ tên + chức năng, không bung rộng
+                        // che mất xương 3D; bấm "Mở rộng" mới sang 'detail'.
+                        compact={deviceSheetMode === 'compact'}
+                        onExpand={() => setDeviceSheetMode('detail')}
                         onDetachRegion={(regionId) =>
                           detachSkeletonRegionAt(
                             activeInstance.instanceId,

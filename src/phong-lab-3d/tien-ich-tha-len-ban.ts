@@ -72,29 +72,39 @@ function isOccupied(
   x: number,
   z: number,
   occupied: ReadonlyArray<SpawnPosition>,
+  minGapM: number = SAME_ASSET_MIN_GAP_M,
 ): boolean {
   return occupied.some((o) => {
     const dx = o[0] - x;
     const dz = o[2] - z;
-    return dx * dx + dz * dz < SAME_ASSET_MIN_GAP_M * SAME_ASSET_MIN_GAP_M;
+    return dx * dx + dz * dz < minGapM * minGapM;
   });
 }
 
 /**
  * Tính vị trí sinh instance khi thả dụng cụ xuống bàn.
- * Giữ đúng vị trí thả khi còn trống; nếu đã có instance cùng loại đang
- * đứng trong vòng 5 cm (đặc biệt khi raycast trượt → rơi về tâm bàn)
- * thì đẩy nhẹ sang chỗ trống gần nhất (8 hướng, 2 vòng bán kính) để
+ * Giữ đúng vị trí thả khi còn trống; nếu đã có instance đang đứng
+ * trong vòng `minGapM` (đặc biệt khi raycast trượt → rơi về tâm bàn)
+ * thì đẩy nhẹ sang chỗ trống gần nhất (8 hướng, 5 vòng bán kính) để
  * món mới không chui hẳn dưới món cũ khiến người dùng tưởng "không
  * thêm được". Luôn kẹp trong giới hạn bàn.
+ *
+ * SỬA (lỗi phụ Preview vòng 3, 05/12/2026): trước đây App.tsx chỉ
+ * truyền các instance CÙNG LOẠI vào `occupied` nên 4 món KHÁC LOẠI
+ * thả về cùng tâm bàn vẫn chồng đúng 1 chỗ, nhãn chồng chéo. Giờ
+ * App.tsx truyền TẤT CẢ món đang có trên bàn với `minGapM` = 0,16 m
+ * (món thí nghiệm rộng 10–25 cm nên 5 cm vẫn chồng nhau); cùng loại
+ * giữ mặc định 0,05 m. Bán kính tìm mở rộng tới 0,40 m để bàn đông
+ * vẫn tìm được chỗ trống.
  */
 export function resolveSpawnPosition(
   requested: SpawnPosition,
-  occupiedSameAsset: ReadonlyArray<SpawnPosition>,
+  occupied: ReadonlyArray<SpawnPosition>,
+  minGapM: number = SAME_ASSET_MIN_GAP_M,
 ): SpawnPosition {
   const x0 = clampSpawn(requested[0], SPAWN_LIMIT_X_M);
   const z0 = clampSpawn(requested[2], SPAWN_LIMIT_Z_M);
-  if (!isOccupied(x0, z0, occupiedSameAsset)) {
+  if (!isOccupied(x0, z0, occupied, minGapM)) {
     return [x0, requested[1], z0];
   }
   const directions: Array<[number, number]> = [
@@ -107,11 +117,11 @@ export function resolveSpawnPosition(
     [-1, 1],
     [-1, -1],
   ];
-  for (const radius of [0.08, 0.16, 0.24]) {
+  for (const radius of [0.08, 0.16, 0.24, 0.32, 0.4]) {
     for (const [dx, dz] of directions) {
       const x = clampSpawn(x0 + dx * radius, SPAWN_LIMIT_X_M);
       const z = clampSpawn(z0 + dz * radius, SPAWN_LIMIT_Z_M);
-      if (!isOccupied(x, z, occupiedSameAsset)) {
+      if (!isOccupied(x, z, occupied, minGapM)) {
         return [x, requested[1], z];
       }
     }

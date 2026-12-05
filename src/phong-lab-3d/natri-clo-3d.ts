@@ -141,15 +141,6 @@ function getTongsKnurlBumpTexture(): THREE.CanvasTexture | null {
   }
 }
 
-const sodiumMetalMat = new THREE.MeshPhysicalMaterial({
-  color: 0xcbd5e1,
-  metalness: 0.78,
-  roughness: 0.24,
-  clearcoat: 0.78,
-  clearcoatRoughness: 0.14,
-  envMapIntensity: 1.45,
-});
-
 const sodiumJarPlasticMat = new THREE.MeshStandardMaterial({
   color: 0xf4f6f8,
   roughness: 0.36,
@@ -359,6 +350,18 @@ export function buildSodiumBottleModel(): THREE.Group {
   // (0x22c55e) lẫn với vòng chọn xanh, ở tỉ lệ bàn khó thấy. Vòng mới
   // màu hổ phách 0xf59e0b + vành dày hơn (0,026–0,05 m) để nhìn ra
   // ngay là vòng gợi ý gắp, khác hẳn vòng chọn xanh.
+  //
+  // SỬA VÒNG 3 (lỗi Preview vòng 3, 05/12/2026): vòng phẳng cũ đặt ở
+  // y = 0,1208 (cao hơn miệng lọ 0,11 cả 1 cm) lại chỉ nhìn rõ từ
+  // trên xuống nên người kiểm tra chỉ thấy vòng chọn XANH LƠ quanh
+  // thân lọ, tưởng vòng hổ phách không có (chỉ thấy chấm cam nhỏ ở
+  // đầu kẹp). Vòng phẳng hạ về đúng mặt miệng (y = 0,1115) + thêm
+  // vòng xuyến 3D 'na_pickup_torus' (torus r = 0,040 m, ống 4,5 mm)
+  // ôm quanh miệng lọ ở y = 0,113 — nhìn rõ từ MỌI góc (kể cả nhìn
+  // ngang), không lẫn với vòng chọn xanh nằm bẹp dưới mặt bàn. Cả 2
+  // vòng cùng nhấp nháy theo một nhịp (xem vòng lặp render trong
+  // khung-nhin-phong-lab-3d.tsx); khi vòng hổ phách hiện thì vòng
+  // chọn xanh trên lọ này bị ẩn đi để khỏi nhầm.
   const pickupRingGeo = new THREE.RingGeometry(0.026, 0.05, 40);
   pickupRingGeo.rotateX(-Math.PI / 2);
   const pickupRingMat = new THREE.MeshBasicMaterial({
@@ -370,10 +373,25 @@ export function buildSodiumBottleModel(): THREE.Group {
   });
   const pickupRing = new THREE.Mesh(pickupRingGeo, pickupRingMat);
   pickupRing.name = 'na_pickup_ring';
-  pickupRing.position.y = 0.1208;
+  pickupRing.position.y = 0.1115;
   pickupRing.visible = false;
   pickupRing.userData.nonPickable = true;
   root.add(pickupRing);
+  const pickupTorusGeo = new THREE.TorusGeometry(0.04, 0.0045, 12, 48);
+  const pickupTorusMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+  });
+  const pickupTorus = new THREE.Mesh(pickupTorusGeo, pickupTorusMat);
+  pickupTorus.name = 'na_pickup_torus';
+  pickupTorus.rotation.x = Math.PI / 2;
+  pickupTorus.position.y = 0.113;
+  pickupTorus.visible = false;
+  pickupTorus.renderOrder = 8;
+  pickupTorus.userData.nonPickable = true;
+  root.add(pickupTorus);
 
   // Nắp vặn nhựa đen (nhấp để mở/đóng — userData để viewport bắt tap).
   // Nắp ĐẬY KÍN: đáy nắp chạm đúng miệng lọ (thân lọ cao 0,11 m) — trước
@@ -583,7 +601,7 @@ function coneRadiusAt(y: number): number {
   return 0.042 - t * 0.025;
 }
 
-const CL2_STOPPER_CLOSED_POS = new THREE.Vector3(0, 0.104, 0);
+const CL2_STOPPER_CLOSED_POS = new THREE.Vector3(0, 0.102, 0);
 const CL2_STOPPER_OPEN_POS = new THREE.Vector3(-0.072, 0.002, 0.012);
 
 export function buildChlorineFlaskModel(): THREE.Group {
@@ -819,17 +837,25 @@ export function buildChlorineFlaskModel(): THREE.Group {
   plugMesh.renderOrder = 5;
   glassGroup.add(plugMesh);
 
+  // Bầu nút thủy tinh hình giọt (SỬA VÒNG 3, 05/12/2026 — nút cũ nhìn
+  // như lơ lửng trên miệng bình: bầu hẹp nhất chỉ 0,0158 m, nhỏ hơn cả
+  // lòng vành miệng 0,0164 m nên nhìn xuyên qua khe hở quanh bầu, nút
+  // không chạm vành. Bầu mới: phần dưới cổ (tới y = 0,0425) vẫn hẹp
+  // hơn lòng vành để chui qua miệng, rồi LOE RA thành vai rộng 0,022 m
+  // ngay tại y = 0,0445 — với nhóm đặt ở y = 0,102 thì vai này ở cao
+  // độ 0,1465 m, tức NGAY TRÊN đỉnh vành miệng (0,1455 m) và tràn ra
+  // ngoài vành (vành ngoài 0,0205 m) nên nhìn rõ là nút NGỒI lên
+  // miệng bình, không lơ lửng. Phía trên vai thu dần về đỉnh tròn.)
   const stopperProfile: Array<[number, number]> = [
     [0.0144, 0.0365],
-    [0.0158, 0.039],
-    [0.0142, 0.0418],
-    [0.0094, 0.0452],
-    [0.0128, 0.0495],
-    [0.0150, 0.055],
-    [0.0154, 0.0605],
-    [0.0142, 0.066],
-    [0.0108, 0.071],
-    [0.0056, 0.075],
+    [0.015, 0.0395],
+    [0.016, 0.0425],
+    [0.022, 0.0445],
+    [0.021, 0.049],
+    [0.018, 0.055],
+    [0.014, 0.0615],
+    [0.01, 0.068],
+    [0.0055, 0.074],
     [0.0, 0.0785],
   ];
   const stopperGeo = new THREE.LatheGeometry(
@@ -873,8 +899,9 @@ export function buildChlorineFlaskModel(): THREE.Group {
   glassGroup.add(innerBulb);
 
   // Hit-proxy vô hình bao quanh bầu nút để nhấp 1 lần trúng ngay cả khi đậy hoặc đặt bên trái.
+  // (Bán kính 0,024 m để bao đủ vai bầu rộng 0,022 m — sửa vòng 3.)
   const stopperHitProxy = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.019, 0.019, 0.068, 16),
+    new THREE.CylinderGeometry(0.024, 0.024, 0.068, 16),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
   stopperHitProxy.position.y = 0.048;
@@ -1202,17 +1229,20 @@ export function stepNaClFlaskAnimation(
 
 /** Kẹp làm lại theo đặc tả Tran 2026-12-05, bám ảnh mẫu
  *  kep-dai-nguyen-cay-1.jpg: dài ~15 cm (2 nhánh thép dẹt đối xứng,
- *  hàn chập + bo tròn ở đuôi, mở chữ V, hở ~2,6 cm ở đầu mũi lúc
- *  nghỉ). Góc nửa mở lúc nghỉ 0,09 rad (≈5,2°) cho hở ≈ 2,6 cm ở
- *  đầu mũi (2 × 0,144 × sin 0,09 ≈ 0,0259 m). Nhánh rộng 8 mm + dày
+ *  hàn chập + bo tròn ở đuôi, mở chữ V, hở ~4,0 cm ở đầu mũi lúc
+ *  nghỉ). Góc nửa mở lúc nghỉ 0,14 rad (≈8,0°) cho hở ≈ 4,0 cm ở
+ *  đầu mũi (2 × 0,144 × sin 0,14 ≈ 0,0402 m). Nhánh rộng 8 mm + dày
  *  5 mm để nhìn rõ là 2 nhánh riêng (sửa lỗi Preview vòng cuối
  *  05/12/2026: kẹp cũ rộng 11 mm/nhánh, hở chỉ 11,5 mm nên nhìn như
  *  1 thanh kim loại mỏng; sửa tiếp vòng 2: hở 1,7 cm vẫn bị nén theo
  *  chiều sâu ở tỉ lệ bàn nên tăng lên 2,6 cm + gờ vân/răng cưa to
- *  hơn). */
+ *  hơn; sửa vòng 3: đo bằng phép chiếu camera mặc định thì khe 2,6 cm
+ *  chỉ còn 1,44 px ở 1280×720 nên vẫn đọc thành 1 dải — tăng lên
+ *  4,0 cm + thêm rãnh tối giữa 2 nhánh để đọc ra 2 nhánh riêng ở
+ *  tỉ lệ bàn, xem test F4b trong kiem-thu/kep-gap.test.ts). */
 export const TONGS_LENGTH_M = 0.144;
 export const TONGS_HALF_LEN_M = TONGS_LENGTH_M / 2;
-export const TONGS_REST_HALF_ANGLE_RAD = 0.09;
+export const TONGS_REST_HALF_ANGLE_RAD = 0.14;
 export const TONGS_CLOSED_HALF_ANGLE_RAD = 0.018;
 /** Đáy model cách mặt bàn 2 mm sau khi căn bằng Box3. */
 export const TONGS_REST_MIN_Y_M = 0.002;
@@ -1259,9 +1289,17 @@ export function buildMetalTongsModel(): THREE.Group {
   // khi nhìn từ phía trước, gờ vân 1,2 mm và răng 2 mm đều dưới ngưỡng
   // nhìn rõ ở tỉ lệ bàn. Kẹp mới: góc mở nghỉ 0,06 → 0,09 rad (hở
   // ~2,6 cm ở đầu mũi), nhánh dày 4 → 5 mm + rộng 7 → 8 mm, gờ vân
-  // cao 1,2 → 2 mm, răng cưa 2 → 3 mm. (Giới hạn vật lý: ở tỉ lệ bàn
-  // mặc định, chi tiết dưới ~5 mm vẫn khó thấy bằng mắt thường — xem
-  // test F4b đo khe hở thật.)
+  // cao 1,2 → 2 mm, răng cưa 2 → 3 mm.
+  //
+  // SỬA VÒNG 3 (lỗi Preview vòng 3, 05/12/2026): đo bằng phép chiếu
+  // camera mặc định thì khe hở 2,6 cm chỉ còn 1,44 px ở 1280×720
+  // (bản thân kẹp chỉ ~20 px trên màn) nên vẫn đọc thành 1 dải kim
+  // loại. Kẹp mới: góc mở nghỉ 0,09 → 0,14 rad (hở ~4,0 cm ở đầu
+  // mũi, khe chiếu được ~2,2 px) + thêm rãnh tối hình nêm
+  // 'tongs_center_groove' nằm đúng khe trống giữa 2 nhánh (xem dưới)
+  // để mắt đọc ra 2 nhánh riêng nhờ tương phản, không chỉ nhờ hình
+  // học. (Giới hạn vật lý: ở tỉ lệ bàn mặc định, chi tiết dưới ~5 mm
+  // vẫn khó thấy bằng mắt thường — xem test F4b đo khe hở thật.)
   const buildBranch = (side: 1 | -1): THREE.Group => {
     const branch = new THREE.Group();
     branch.name = side > 0 ? 'tongs_branch_a' : 'tongs_branch_b';
@@ -1319,6 +1357,37 @@ export function buildMetalTongsModel(): THREE.Group {
   const branchB = buildBranch(-1);
   inner.add(branchA, branchB);
 
+  // Rãnh tối hình nêm nằm đúng khe trống giữa 2 nhánh (mục 3, vòng 3):
+  // ở tỉ lệ bàn, khe hở 4,0 cm cũng chỉ chiếu được ~2,2 px nên mắt
+  // không đọc ra 2 nhánh bằng hình học — rãnh tối này cho tương phản
+  // (thép sáng 2 bên, khe tối ở giữa) để nhìn ra ngay là 2 nhánh
+  // riêng. Hình nêm khít đúng khe trống: nửa rộng ở đầu mũi 13,5 mm
+  // (mép trong đầu mũi 6 mm trừ biên an toàn), thu về 0 ở x = -0,035
+  // (chỗ 2 nhánh bắt đầu chạm nhau gần đuôi) — tính theo đường tâm
+  // nhánh (x + 0,072)·sin(0,14) trừ nửa rộng nhánh, xem test F4b.
+  // Đặt cao hơn mặt trên thanh nhánh 0,1 mm (y = 0,0076, mặt nhánh ở
+  // 0,0075) để không z-fighting; khi kẹp khép lại giữ mẫu thì rãnh
+  // bị 2 nhánh che — stepTongsGripAnimation ẩn nó khi góc < 0,06 rad.
+  const grooveShape = new THREE.Shape();
+  grooveShape.moveTo(-0.035, 0);
+  grooveShape.lineTo(0.068, 0.0135);
+  grooveShape.lineTo(0.068, -0.0135);
+  grooveShape.closePath();
+  const grooveGeo = new THREE.ShapeGeometry(grooveShape);
+  grooveGeo.rotateX(-Math.PI / 2);
+  const groove = new THREE.Mesh(
+    grooveGeo,
+    new THREE.MeshStandardMaterial({
+      color: 0x1f2937,
+      roughness: 0.9,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+    }),
+  );
+  groove.name = 'tongs_center_groove';
+  groove.position.y = 0.0076;
+  inner.add(groove);
+
   // Mối hàn chập liền mạch ở đuôi: đĩa tròn nối 2 nhánh + đầu đuôi bo
   // tròn (nửa cầu dẹt), đúng ảnh mẫu.
   const weld = new THREE.Mesh(
@@ -1337,14 +1406,26 @@ export function buildMetalTongsModel(): THREE.Group {
 
   // Mẩu natri đang được kẹp giữ (hiện khi lấy natri). Đặt sao cho đáy
   // mẩu vẫn ≥ mặt bàn + 2 mm khi kẹp nghỉ trên bàn (xem căn Box3 dưới).
+  //
+  // SỬA VÒNG 3 (lỗi Preview vòng 3, 05/12/2026 — quan trọng nhất): mẩu
+  // cũ 11,2×5,3×6,8 mm nằm lọt thỏm GIỮA 2 đầu mũi đã khép (khe khép
+  // chỉ 5,2 mm, mép ngoài đầu mũi ở ±5,6 mm) lại cùng màu inox
+  // #D1D5DB nên phóng to cũng không thấy — trạng thái chữ thì bảo
+  // "đang giữ 0,5 g" mà trong 3D không có mẩu nào. Mẩu mới 12×8×12 mm
+  // bằng vật liệu mặt cắt mới sodiumFreshCutMat (bạc sáng 0xf2f5f7,
+  // khác hẳn inox xám): lòi 5 mm qua khỏi đầu mũi (x tới 0,077 so
+  // với đầu mũi 0,072), nhô 2,4 mm lên trên mặt nhánh, lòi 0,4 mm
+  // ra 2 bên mép ngoài đầu mũi — nhìn rõ từ trên, từ trước và từ
+  // bên khi phóng to. (Đánh đổi có chủ ý: khối vẽ to hơn mẩu 0,5 g
+  // thật ~8 mm để đọc được ở tỉ lệ 3D; nhãn khối lượng 0,5 g giữ
+  // nguyên theo trạng thái. Xem test F6 trong kiem-thu/kep-gap.test.ts.)
   const held = new THREE.Mesh(
-    new THREE.BoxGeometry(0.01, 0.006, 0.008),
-    sodiumMetalMat,
+    new THREE.BoxGeometry(0.012, 0.008, 0.012),
+    sodiumFreshCutMat,
   );
   held.name = 'tongs_sodium';
-  held.scale.set(1.12, 0.88, 0.85);
   held.visible = false;
-  held.position.set(0.07, 0.0059, 0);
+  held.position.set(0.071, 0.0059, 0);
   inner.add(held);
   // Hạt kẽm đang được kẹp giữ (hiện khi múc hạt kẽm từ lọ Zn).
   const heldZinc = new THREE.Mesh(
@@ -1446,6 +1527,11 @@ export function stepTongsGripAnimation(
   const branchB = obj.getObjectByName('tongs_branch_b');
   if (branchA) branchA.rotation.y = -next;
   if (branchB) branchB.rotation.y = next;
+  // Rãnh tối giữa 2 nhánh chỉ có nghĩa khi kẹp đang MỞ (góc > 0,06 rad):
+  // khi khép lại giữ mẫu, 2 nhánh che kín khe nên rãnh mà còn hiện sẽ
+  // thành vệt tối nổi trên mặt kẹp đã khép. Ẩn theo góc nội suy.
+  const groove = obj.getObjectByName('tongs_center_groove');
+  if (groove) groove.visible = next > 0.06;
   return Math.abs(target - next) > 0.0005;
 }
 
@@ -1460,10 +1546,10 @@ export function setTongsJawOpenness(obj: THREE.Object3D, openAmount: number): vo
   const branchB = obj.getObjectByName('tongs_branch_b');
   if (!branchA || !branchB) return;
   const clamped = THREE.MathUtils.clamp(openAmount, -1, 1);
-  // -1 (kẹp chặt) -> 0,018 rad; 0 (nghỉ) -> 0,09 rad; +1 (mở rộng) -> 0,12 rad.
+  // -1 (kẹp chặt) -> 0,018 rad; 0 (nghỉ) -> 0,14 rad; +1 (mở rộng) -> 0,20 rad.
   const angle =
     clamped >= 0
-      ? THREE.MathUtils.lerp(TONGS_REST_HALF_ANGLE_RAD, 0.12, clamped)
+      ? THREE.MathUtils.lerp(TONGS_REST_HALF_ANGLE_RAD, 0.2, clamped)
       : THREE.MathUtils.lerp(
           TONGS_REST_HALF_ANGLE_RAD,
           TONGS_CLOSED_HALF_ANGLE_RAD,
